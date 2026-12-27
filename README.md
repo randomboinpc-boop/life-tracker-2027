@@ -15,8 +15,21 @@ Once installed, it works **100% offline** with your laptop completely turned off
 ## Test Locally on Laptop
 Double-click `start-laptop.bat` (uses Python's built-in static server on `http://localhost:8080`).
 
+## Optional: Live Google Sheets Sync (2 min, 100% Free)
+Syncs your offline phone logs into your **own private Google Sheet** (clean tabs for `Summary`, `Events`, `Weights`, `Workouts`, `Finances`, `Career`, `BrainFood`, `Social`, `SideProject`, `Tasks`, `Milestones`, plus a hidden lossless `State_JSON` tab so you can Pull onto any device):
+
+1. Create a blank private **Google Sheet** (e.g. `2027 Life Tracker`).
+2. Open **Extensions → Apps Script**, replace `Code.gs` with [`google-sheets-sync/Code.gs`](./google-sheets-sync/Code.gs), and **Save**.
+3. Change `DEFAULT_SYNC_TOKEN` to your own random secret phrase (20+ chars).
+4. Click **Deploy → New deployment → Web app**:
+   - **Execute as:** Me
+   - **Who has access:** Anyone *(requests without your secret token are rejected)*
+5. Copy the `https://script.google.com/macros/s/.../exec` URL and paste the **URL + Secret Token** into the app: **Settings (gear) → Google Sheets Sync → Save config → Test link → Push → Sheet**.
+
+Your sync URL and token stay strictly in a separate `localStorage` key and are **never** included in JSON backups.
+
 ## Backups
-Tap the **Settings (gear)** icon → **Export JSON** once a week. Clearing browser site data wipes local storage, so your JSON file is your permanent safety net. You can also export **Finances CSV** and **Jobs CSV** anytime.
+Tap the **Settings (gear)** icon → **Export JSON** once a week. Clearing browser site data wipes local storage, so your JSON file (or Google Sheets Sync) is your permanent safety net. You can also export **Finances CSV** and **Jobs CSV** anytime.
 
 ## Quick-Log Examples
 - `3 cigs, hair meds done, 1400 cal, 4 job apps, ₹450 food`
