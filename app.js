@@ -33,6 +33,7 @@
   const backBtn = document.getElementById('header-back-btn');
   const settingsBtn = document.getElementById('settings-btn');
   const backupAlertBtn = document.getElementById('backup-alert-btn');
+  const syncStatusBtn = document.getElementById('sync-status-btn');
 
   const qlForm = document.getElementById('quicklog-form');
   const qlInput = document.getElementById('quicklog-input');
@@ -115,6 +116,8 @@
     const needsBackup = st.events.length >= 5 && (dBackup === null || dBackup >= 7);
     backupAlertBtn.classList.toggle('hidden', !needsBackup);
 
+    updateSyncPill();
+
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === ui.tab);
     });
@@ -174,11 +177,49 @@
     sheetBackdrop.classList.add('hidden');
   }
 
+  function updateSyncPill() {
+    if (!syncStatusBtn || !window.Sync) return;
+    const ss = window.Sync.getStatus();
+    if (!ss.configured) {
+      syncStatusBtn.classList.add('hidden');
+      return;
+    }
+    syncStatusBtn.classList.remove('hidden', 'dirty', 'syncing', 'error');
+    let label = 'Synced';
+    if (ss.state === 'syncing') {
+      syncStatusBtn.classList.add('syncing');
+      label = 'Sync…';
+    } else if (ss.lastError) {
+      syncStatusBtn.classList.add('error');
+      label = 'Sync!';
+    } else if (ss.dirty) {
+      syncStatusBtn.classList.add('dirty');
+      label = 'Pending';
+    }
+    syncStatusBtn.innerHTML = `<span class="s-dot"></span>${label}`;
+  }
+
+  let suppressAutoPush = false;
+
   // Re-render on store changes
   S.subscribe(() => {
     renderMain();
     if (ui.sheet && ui.sheet.type !== 'import') renderSheet();
+    if (!suppressAutoPush && window.Sync) {
+      window.Sync.schedulePush(S.getState);
+    }
   });
+
+  if (window.Sync) {
+    window.Sync.subscribe(() => {
+      updateSyncPill();
+      if (ui.sheet && ui.sheet.type === 'settings') {
+        const active = document.activeElement;
+        const editingSync = active && active.closest && active.closest('#sync-config-form');
+        if (!editingSync) renderSheet();
+      }
+    });
+  }
 
   // ---- Quick-Log Logic ----
   function renderQuickLogPreview() {
@@ -298,6 +339,7 @@
 
   settingsBtn.addEventListener('click', () => openSheet({ type: 'settings' }));
   backupAlertBtn.addEventListener('click', () => openSheet({ type: 'settings' }));
+  if (syncStatusBtn) syncStatusBtn.addEventListener('click', () => openSheet({ type: 'settings' }));
   sheetClose.addEventListener('click', closeSheet);
   sheetBackdrop.addEventListener('click', (e) => {
     if (e.target === sheetBackdrop) closeSheet();
@@ -316,6 +358,7 @@
       '[data-task-scope],[data-toggle-task],[data-del-task],' +
       '[data-tl-q],[data-toggle-ms],[data-del-ms],' +
       '[data-day-preset],[data-backup-export],[data-backup-import],[data-import-confirm],' +
+      '[data-sync-test],[data-sync-push],[data-sync-pull],[data-sync-disconnect],' +
       '[data-del-preset],[data-reset-all]'
     );
     if (!el) return;
@@ -544,6 +587,48 @@
       showToast(mode === 'merge' ? 'Backup merged safely' : 'Backup restored');
       return;
     }
+    // Google Sheets Sync actions
+    if ('syncTest' in el.dataset && window.Sync) {
+      showToast('Testing Google Sheet…');
+      window.Sync.ping().then((res) => {
+        showToast(res.ok ? `Connected: ${res.sheetTitle}` : `Error: ${res.error}`);
+      });
+      return;
+    }
+    if ('syncPush' in el.dataset && window.Sync) {
+      showToast('Pushing to Google Sheet…');
+      window.Sync.push(S.getState()).then((res) => {
+        showToast(res.ok ? 'Pushed to Google Sheet' : `Push failed: ${res.error}`);
+      });
+      return;
+    }
+    if ('syncPull' in el.dataset && window.Sync) {
+      if (!confirm('Pull latest data from Google Sheet and replace local data on this device?')) return;
+      showToast('Pulling from Google Sheet…');
+      window.Sync.pull().then((res) => {
+        if (!res.ok) { showToast(`Pull failed: ${res.error}`); return; }
+        if (res.empty) { showToast('Sheet is empty — tap Push first'); return; }
+        const check = S.validateImport(res.state);
+        if (!check.ok) { showToast(check.error); return; }
+        suppressAutoPush = true;
+        try {
+          S.importBackupJSON(res.state, 'replace');
+        } finally {
+          suppressAutoPush = false;
+        }
+        showToast('Pulled latest from Google Sheet');
+      });
+      return;
+    }
+    if ('syncDisconnect' in el.dataset && window.Sync) {
+      if (confirm('Disconnect Google Sheets sync? Your local data stays safe on this device.')) {
+        window.Sync.disconnect();
+        if (ui.sheet && ui.sheet.type === 'settings') renderSheet();
+        showToast('Google Sheets disconnected');
+      }
+      return;
+    }
+
     if (el.dataset.delPreset) {
       S.deletePreset(el.dataset.delPreset);
       return;
@@ -668,6 +753,18 @@
         weightTarget: Number(fd.get('weightTarget')) || 78,
       });
       showToast('Targets saved');
+    } else if (f.id === 'sync-config-form' && window.Sync) {
+      const res = window.Sync.saveConfig({
+        url: fd.get('url'),
+        token: fd.get('token'),
+        autoSync: f.querySelector('[name="autoSync"]').checked,
+      });
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      renderSheet();
+      showToast(window.Sync.isConfigured() ? 'Sync saved — tap Test link' : 'Sync config saved');
     } else if (f.id === 'preset-add-form') {
       S.addPreset({ bucket: fd.get('bucket'), label: fd.get('label'), type: 'habit', value: 1 });
       showToast('Preset added');
