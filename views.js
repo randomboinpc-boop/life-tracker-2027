@@ -565,7 +565,10 @@
       ${renderBucketPills('brain')}
 
       <section class="card">
-        <div class="card-title-row"><h3 class="card-title">Log Reading / Learning</h3></div>
+        <div class="card-title-row">
+          <h3 class="card-title">Log Reading / Learning</h3>
+          <button class="btn btn-xs" type="button" data-open-ai="summarize" style="color:var(--c-brain);border-color:rgba(139,92,246,0.4)">${ic('spark')} AI Summarize</button>
+        </div>
         <form id="brain-form" style="display:flex;flex-direction:column;gap:8px">
           <input class="input" name="title" placeholder="Book, article, video, or idea…" required />
           <div class="input-grid-2">
@@ -1242,6 +1245,29 @@
 
       <div class="card card-tight" style="background:var(--bg)">
         <div class="card-title-row">
+          <h3 class="card-title">AI Assistant (Gemini)</h3>
+          <span class="badge" style="color:${window.AI && window.AI.isConfigured() ? 'var(--c-health)' : 'var(--text-3)'}">${window.AI && window.AI.isConfigured() ? 'Ready' : 'No key yet'}</span>
+        </div>
+        <p class="dim" style="font-size:12px;margin:0 0 10px">Bring your own free Gemini API key (Google AI Studio) to turn YouTube yoga/tutorial videos into summaries &amp; listicles and chat with your calendar. Stored only on this device — never included in JSON backups or Google Sheets.</p>
+        <form id="ai-config-form" style="display:flex;flex-direction:column;gap:8px">
+          <label class="field">
+            <span class="field-label">Gemini API Key</span>
+            <input class="input" name="apiKey" type="password" value="${esc(window.AI ? window.AI.getConfig().apiKey : '')}" placeholder="AIza…" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Model</span>
+            <input class="input" name="model" value="${esc(window.AI ? window.AI.getConfig().model : 'gemini-2.5-flash')}" placeholder="gemini-2.5-flash" />
+          </label>
+          <div class="input-grid-2">
+            <button class="btn btn-primary btn-sm" type="submit">Save key</button>
+            <button class="btn btn-sm" type="button" data-ai-test ${!(window.AI && window.AI.isConfigured()) ? 'disabled' : ''}>Test key</button>
+          </div>
+          ${window.AI && window.AI.isConfigured() ? `<button class="btn btn-xs btn-ghost btn-block" style="color:#FCA5A5" type="button" data-ai-clear>Clear API key</button>` : ''}
+        </form>
+      </div>
+
+      <div class="card card-tight" style="background:var(--bg)">
+        <div class="card-title-row">
           <h3 class="card-title">Backup &amp; Local Data</h3>
           <span class="badge" style="color:${dBackup === null || dBackup >= 7 ? '#FDE047' : 'var(--c-health)'}">${backupText}</span>
         </div>
@@ -1321,6 +1347,80 @@
     `;
   }
 
+  // ---- BOTTOM SHEET: AI ASSISTANT (SUMMARIZE & ASK CALENDAR) ----
+  function renderAISheet(ui) {
+    const configured = window.AI && window.AI.isConfigured();
+    const mode = ui.aiMode || 'summarize';
+    const busy = Boolean(ui.aiBusy);
+    const err = ui.aiError || '';
+    const res = ui.aiResult; // { title, kind, url, text } or string for chat
+
+    const noKeyBanner = !configured ? `
+      <div class="card card-tight" style="background:rgba(250,204,21,0.08);border-color:rgba(250,204,21,0.35)">
+        <div style="font-size:12px;color:#FDE047;margin-bottom:8px">Add your free Gemini API key (Google AI Studio) in Settings to turn videos into listicles and chat with your calendar.</div>
+        <button class="btn btn-sm btn-primary" type="button" data-open-settings>Open Settings</button>
+      </div>
+    ` : '';
+
+    if (mode === 'chat') {
+      return `
+        <div class="seg">
+          <button type="button" class="seg-btn" data-ai-mode="summarize">Summarize Video / Text</button>
+          <button type="button" class="seg-btn active" data-ai-mode="chat">Ask Calendar</button>
+        </div>
+        ${noKeyBanner}
+        <form id="ai-chat-form" style="display:flex;flex-direction:column;gap:8px">
+          <textarea class="textarea" name="question" placeholder="Ask: Where am I slipping this week? Compare my cigs vs last week? How much did I spend on food?" required>${esc(ui.aiQuestion || '')}</textarea>
+          <button class="btn btn-primary" type="submit" ${busy || !configured ? 'disabled' : ''}>${busy ? 'Thinking…' : 'Ask Gemini'}</button>
+        </form>
+        ${err ? `<div style="font-size:12px;color:#FCA5A5;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:8px 10px">${esc(err)}</div>` : ''}
+        ${res && typeof res === 'string' ? `
+          <div class="card card-tight" style="background:var(--bg)">
+            <div style="font-size:13px;line-height:1.5;white-space:pre-wrap;color:var(--text)">${esc(res)}</div>
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <button class="btn btn-xs" type="button" data-ai-copy>Copy answer</button>
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    const style = ui.aiStyle || 'listicle';
+    return `
+      <div class="seg">
+        <button type="button" class="seg-btn active" data-ai-mode="summarize">Summarize Video / Text</button>
+        <button type="button" class="seg-btn" data-ai-mode="chat">Ask Calendar</button>
+      </div>
+      ${noKeyBanner}
+      <form id="ai-summarize-form" style="display:flex;flex-direction:column;gap:8px">
+        <label class="field">
+          <span class="field-label">YouTube URL, article text, or notes</span>
+          <textarea class="textarea" name="input" placeholder="Paste a YouTube link (e.g. a yoga routine) or article notes…" required>${esc(ui.aiInput || '')}</textarea>
+        </label>
+        <div class="seg">
+          <button type="button" class="seg-btn ${style === 'listicle' ? 'active' : ''}" data-ai-style="listicle">Checklist / Listicle</button>
+          <button type="button" class="seg-btn ${style === 'summary' ? 'active' : ''}" data-ai-style="summary">Short Summary</button>
+        </div>
+        <button class="btn btn-primary" type="submit" ${busy || !configured ? 'disabled' : ''}>${busy ? 'Analyzing…' : `${ic('spark')} Generate`}</button>
+      </form>
+      ${err ? `<div style="font-size:12px;color:#FCA5A5;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:8px 10px">${esc(err)}</div>` : ''}
+      ${res && typeof res === 'object' ? `
+        <div class="card card-tight" style="background:var(--bg)">
+          <div class="card-title-row" style="margin-bottom:6px">
+            <span style="font-weight:700;font-size:14px">${esc(res.title)}</span>
+            <span class="badge" style="color:var(--c-brain)">${esc(res.kind)}</span>
+          </div>
+          <div style="font-size:13px;line-height:1.5;white-space:pre-wrap;color:var(--text-2);max-height:260px;overflow-y:auto">${esc(res.text)}</div>
+          <div class="input-grid-2" style="margin-top:10px">
+            <button class="btn btn-sm btn-primary" type="button" data-ai-save-brain>Save to Brain Food</button>
+            <button class="btn btn-sm" type="button" data-ai-save-workout>Log as Workout</button>
+          </div>
+          <button class="btn btn-xs btn-ghost btn-block" style="margin-top:6px" type="button" data-ai-copy>Copy text</button>
+        </div>
+      ` : ''}
+    `;
+  }
+
   window.Views = {
     renderDayPage,
     renderCalendar,
@@ -1337,5 +1437,6 @@
     renderDayDrawer,
     renderSettingsSheet,
     renderImportPreview,
+    renderAISheet,
   };
 })();
