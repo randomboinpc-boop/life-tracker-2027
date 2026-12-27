@@ -1,4 +1,4 @@
-const CACHE_NAME = 'life-tracker-2027-v8';
+const CACHE_NAME = 'life-tracker-2027-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -42,18 +42,19 @@ self.addEventListener('fetch', (event) => {
   // Never intercept or cache cross-origin requests
   if (url.origin !== self.location.origin) return;
 
+  // Network-first for HTML/JS/CSS/manifest so updates arrive immediately when online,
+  // with instant fallback to cache when offline.
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(req)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html'));
-    })
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html'))
+      )
   );
 });
