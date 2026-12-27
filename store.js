@@ -3,13 +3,13 @@
   const STORAGE_KEY = 'life_tracker_2027_v1';
 
   const BUCKETS = [
-    { id: 'health', name: 'Health', short: 'Health', color: '#10B981', icon: 'heart' },
-    { id: 'cigs', name: 'Cigarette Intake', short: 'Cigs', color: '#EF4444', icon: 'cigarette' },
-    { id: 'brain', name: 'Brain Food', short: 'Brain', color: '#8B5CF6', icon: 'book' },
-    { id: 'sex', name: 'Sex Life', short: 'Dating', color: '#EC4899', icon: 'users' },
-    { id: 'job', name: 'Job', short: 'Job', color: '#38BDF8', icon: 'briefcase' },
-    { id: 'hustle', name: 'thesecondorder', short: 'TSO', color: '#F97316', icon: 'rocket' },
-    { id: 'finance', name: 'Finances', short: 'Money', color: '#FACC15', icon: 'wallet' },
+    { id: 'health', name: 'Health', short: 'Health', subtitle: 'Habits, nutrition, workout & weight', color: '#10B981', icon: 'heart' },
+    { id: 'cigs', name: 'Habits', short: 'Habits', subtitle: 'Cigarette intake, daily cap & streaks', color: '#EF4444', icon: 'cigarette' },
+    { id: 'brain', name: 'Brain Food', short: 'Brain', subtitle: 'Reading, learning & notes', color: '#8B5CF6', icon: 'book' },
+    { id: 'sex', name: 'Social', short: 'Social', subtitle: 'Dating, outreach & weekly check-ins', color: '#EC4899', icon: 'users' },
+    { id: 'job', name: 'Career', short: 'Career', subtitle: 'Job role, targets & pipeline', color: '#38BDF8', icon: 'briefcase' },
+    { id: 'hustle', name: 'Side Project', short: 'Project', subtitle: 'thesecondorder · deliverables & milestones', color: '#F97316', icon: 'rocket' },
+    { id: 'finance', name: 'Finances', short: 'Money', subtitle: 'Income, expenses & savings', color: '#FACC15', icon: 'wallet' },
   ];
 
   const BUCKET_MAP = Object.fromEntries(BUCKETS.map((b) => [b.id, b]));
