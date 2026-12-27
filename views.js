@@ -180,17 +180,39 @@
         <section class="journal-sec journal-sec-sm">
           <div class="journal-h2-row">
             <h3 class="journal-h2"><span class="chip-dot" style="background:var(--c-brain)"></span>Brain Food</h3>
-            <button class="journal-open-ic" type="button" data-open-bucket="brain" aria-label="Open Brain Food">${ic('right')}</button>
+            <span class="journal-h2-meta">
+              ${(() => {
+                const pick = st.getBrainPick(dk, ui.brainSkip || 0);
+                return pick ? `<span class="dim">${pick.index}/${pick.total}</span>` : '';
+              })()}
+              <button class="journal-open-ic" type="button" data-open-bucket="brain" aria-label="Open Brain Food">${ic('right')}</button>
+            </span>
           </div>
-          ${brainToday.map((b) => `
+          ${(() => {
+            const pick = st.getBrainPick(dk, ui.brainSkip || 0);
+            if (!pick) return '';
+            const it = pick.item;
+            return `
+              <div style="padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--border);margin-bottom:8px">
+                <div style="font-size:11px;color:var(--c-brain);font-weight:700;margin-bottom:2px">UP NEXT · ${esc(it.kind)}</div>
+                <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:7px;word-break:break-word">${esc(it.title)}</div>
+                <div class="journal-chip-row">
+                  ${it.url ? `<a class="journal-sub-link" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;border-color:rgba(139,92,246,0.45);color:var(--c-brain)">Open ↗</a>` : ''}
+                  <button class="journal-sub-link" type="button" data-brain-done="${it.id}" data-target-date="${dk}" style="border-color:var(--c-health);color:var(--c-health)">✓ Done</button>
+                  ${pick.total > 1 ? `<button class="journal-sub-link" type="button" data-brain-skip>Next ›</button>` : ''}
+                </div>
+              </div>
+            `;
+          })()}
+          ${brainToday.filter((b) => b.status !== 'Queue').map((b) => `
             <div class="journal-exp-row">
               <span class="journal-exp-name" style="font-size:14px">${esc(b.title)}</span>
               <button class="del-btn" type="button" data-del-brain="${b.id}" style="width:26px;height:26px">${ic('x')}</button>
             </div>
           `).join('')}
           <form class="journal-inline-form" id="journal-brain-form" data-target-date="${dk}">
-            <input class="journal-line-input" name="title" placeholder="What are you reading / watching…" style="flex:1" required />
-            <button class="btn btn-xs" type="submit" style="flex-shrink:0">Add</button>
+            <input class="journal-line-input" name="title" placeholder="Add article / link to cover…" style="flex:1" required />
+            <button class="btn btn-xs" type="submit" style="flex-shrink:0">Queue</button>
           </form>
         </section>
 
@@ -737,8 +759,25 @@
       return true;
     });
 
+    const pick = st.getBrainPick(st.dateKey(), ui.brainSkip || 0);
+
     return `
       ${renderBucketPills('brain')}
+
+      ${pick ? `
+        <section class="card" style="border-color:rgba(139,92,246,0.45)">
+          <div class="card-title-row" style="margin-bottom:6px">
+            <h3 class="card-title" style="color:var(--c-brain)">Today's Pick (${pick.index}/${pick.total})</h3>
+            <span class="badge">${esc(pick.item.kind)}</span>
+          </div>
+          <div style="font-size:15px;font-weight:700;margin-bottom:10px;word-break:break-word">${esc(pick.item.title)}</div>
+          <div class="journal-chip-row">
+            ${pick.item.url ? `<a class="btn btn-xs btn-primary" href="${esc(pick.item.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open ↗</a>` : ''}
+            <button class="btn btn-xs" type="button" data-brain-done="${pick.item.id}" style="color:var(--c-health);border-color:rgba(16,185,129,0.45)">✓ Mark Done</button>
+            ${pick.total > 1 ? `<button class="btn btn-xs" type="button" data-brain-skip>Next Pick ›</button>` : ''}
+          </div>
+        </section>
+      ` : ''}
 
       <section class="card">
         <div class="card-title-row">
@@ -757,13 +796,24 @@
               <option>Note</option>
             </select>
             <select class="select" name="status">
+              <option>Queue</option>
               <option>Reading</option>
               <option>Done</option>
-              <option>Queue</option>
             </select>
           </div>
-          <textarea class="textarea" name="note" placeholder="Key takeaway or note (optional)…"></textarea>
-          <button class="btn btn-primary" type="submit">Save &amp; drop dot</button>
+          <textarea class="textarea" name="note" placeholder="URL, key takeaway, or note (optional)…"></textarea>
+          <button class="btn btn-primary" type="submit">Save</button>
+        </form>
+      </section>
+
+      <section class="card card-tight">
+        <div class="card-title-row" style="margin-bottom:6px">
+          <h3 class="card-title">Bulk Add Reading List</h3>
+          <span class="dim" style="font-size:11px">1 per line → auto-suggested daily</span>
+        </div>
+        <form id="brain-bulk-form" style="display:flex;flex-direction:column;gap:8px">
+          <textarea class="textarea" name="lines" placeholder="Paste article titles or URLs, one per line…&#10;Deep Work summary&#10;https://paulgraham.com/superlinear.html" required></textarea>
+          <button class="btn btn-sm" type="submit">Add all to Queue</button>
         </form>
       </section>
 
@@ -780,7 +830,7 @@
           <div class="card card-tight">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
               <div style="min-width:0;flex:1">
-                <div style="font-weight:700;font-size:14px">${esc(b.title)}</div>
+                <div style="font-weight:700;font-size:14px">${b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--text);text-decoration:none">${esc(b.title)} <span style="color:var(--c-brain)">↗</span></a>` : esc(b.title)}</div>
                 <div class="list-item-meta" style="margin-top:3px">
                   <span class="badge" style="color:var(--c-brain)">${esc(b.kind)}</span>
                   <span>${esc(b.date)}</span>
