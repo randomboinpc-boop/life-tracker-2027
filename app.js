@@ -15,6 +15,7 @@
     filterBuckets: new Set(),
     taskScope: 'daily',
     timelineQuarter: 'ALL',
+    tlMode: 'milestones',
     finMonth: S.monthKey(today),
     finKind: 'expense',
     finQuery: '',
@@ -382,7 +383,7 @@
       '[data-toggle-hustle],[data-del-hustle],' +
       '[data-fin-move],[data-fin-kind],[data-del-fin],[data-export-fin-csv],[data-export-job-csv],' +
       '[data-task-scope],[data-toggle-task],[data-del-task],' +
-      '[data-tl-q],[data-toggle-ms],[data-del-ms],' +
+      '[data-tl-q],[data-tl-mode],[data-del-vision],[data-toggle-ms],[data-del-ms],' +
       '[data-day-preset],[data-backup-export],[data-backup-import],[data-import-confirm],' +
       '[data-sync-test],[data-sync-push],[data-sync-pull],[data-sync-disconnect],' +
       '[data-open-ai],[data-open-settings],[data-ai-mode],[data-ai-style],[data-ai-test],[data-ai-clear],' +
@@ -619,7 +620,18 @@
       return;
     }
 
-    // Timeline
+    // Timeline & Vision Board
+    if (el.dataset.tlMode) {
+      ui.tlMode = el.dataset.tlMode;
+      renderMain();
+      return;
+    }
+    if (el.dataset.delVision && window.Vision) {
+      window.Vision.deleteItem(el.dataset.delVision);
+      renderMain();
+      showToast('Photo removed');
+      return;
+    }
     if (el.dataset.tlQ) {
       ui.timelineQuarter = el.dataset.tlQ;
       renderMain();
@@ -888,6 +900,25 @@
     } else if (f.id === 'task-add-form') {
       S.addTask({ title: fd.get('title'), scope: fd.get('scope'), bucket: fd.get('bucket') });
       showToast('Task added');
+    } else if (f.id === 'vision-add-form' && window.Vision) {
+      const fileInp = f.querySelector('[name="photo"]');
+      const file = fileInp && fileInp.files && fileInp.files[0];
+      if (!file) { showToast('Pick a photo first'); return; }
+      showToast('Adding photo…');
+      window.Vision.compressImage(file)
+        .then((img) => {
+          const res = window.Vision.addItem({
+            title: fd.get('title'),
+            bucket: fd.get('bucket'),
+            targetDays: fd.get('targetDays'),
+            blurReveal: f.querySelector('[name="blurReveal"]').checked,
+            img,
+          });
+          if (!res.ok) { showToast(res.error); return; }
+          renderMain();
+          showToast('Added to Vision Board');
+        })
+        .catch((err) => showToast(err.message || 'Could not add photo'));
     } else if (f.id === 'milestone-add-form') {
       S.addMilestone({
         title: fd.get('title'),
