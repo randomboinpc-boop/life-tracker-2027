@@ -1262,7 +1262,17 @@
       { id: 'Q4', range: 'Oct – Dec 2027' },
     ];
 
+    const mode = ui.tlMode || 'milestones';
+    if (mode === 'vision') {
+      return renderVisionBoard(ui);
+    }
+
     return `
+      <div class="seg">
+        <button type="button" class="seg-btn active" data-tl-mode="milestones">Milestones</button>
+        <button type="button" class="seg-btn" data-tl-mode="vision">Vision Board</button>
+      </div>
+
       <section class="card">
         <div class="card-title-row" style="margin-bottom:6px">
           <h3 class="card-title">2027 Overall Progress</h3>
@@ -1332,6 +1342,76 @@
           </section>
         `;
       }).join('')}
+    `;
+  }
+
+  // ---- VISION BOARD (inside 2027 tab, strictly device-only) ----
+  function renderVisionBoard() {
+    const st = S();
+    const items = window.Vision ? window.Vision.getItems() : [];
+    const bucketLabel = (id) => {
+      if (id === 'all') return 'Daily log streak';
+      if (id === 'cigs') return 'Smoke-free streak';
+      const b = st.BUCKET_MAP[id];
+      return b ? `${b.short} streak` : 'Streak';
+    };
+
+    return `
+      <div class="seg">
+        <button type="button" class="seg-btn" data-tl-mode="milestones">Milestones</button>
+        <button type="button" class="seg-btn active" data-tl-mode="vision">Vision Board</button>
+      </div>
+
+      <section class="card">
+        <div class="card-title-row" style="margin-bottom:6px">
+          <h3 class="card-title">Add Goal Photo</h3>
+          <span class="badge" style="color:var(--c-health)">Device-only · Private</span>
+        </div>
+        <p class="dim" style="font-size:12px;margin:0 0 10px">Photos stay strictly in your phone's local storage — never pushed to GitHub, Google Sheets, or JSON backups. Sharpen each photo as your streak grows.</p>
+        <form id="vision-add-form" style="display:flex;flex-direction:column;gap:8px">
+          <input class="input" name="title" placeholder="Goal title (e.g. Dream vibe, 78 kg fit, Desk)…" required />
+          <input class="input" name="photo" type="file" accept="image/*" required style="padding:7px" />
+          <div class="input-grid-2">
+            <select class="select" name="bucket">
+              <option value="all">Overall log streak</option>
+              <option value="cigs">Smoke-free streak</option>
+              ${st.BUCKETS.filter((b) => b.id !== 'cigs').map((b) => `<option value="${b.id}">${esc(b.short)} streak</option>`).join('')}
+            </select>
+            <input class="input" name="targetDays" type="number" inputmode="numeric" value="30" min="1" max="365" placeholder="Target days" />
+          </div>
+          <label class="toggle-row">
+            <span>Blur until streak hits 100%</span>
+            <input type="checkbox" name="blurReveal" checked />
+          </label>
+          <button class="btn btn-primary" type="submit">Add to Vision Board</button>
+        </form>
+      </section>
+
+      ${items.length ? `
+        <div class="vb-grid">
+          ${items.map((it) => {
+            const p = window.Vision.getProgress(it);
+            const col = it.bucket === 'all' ? 'var(--c-health)' : (st.BUCKET_MAP[it.bucket] || { color: 'var(--c-health)' }).color;
+            return `
+              <article class="vb-card">
+                <div class="vb-img-wrap">
+                  <img class="vb-img" src="${esc(it.img)}" alt="${esc(it.title)}" style="filter:blur(${p.blurPx}px)" />
+                  <span class="vb-overlay-badge tnum">${p.pct}% closer</span>
+                  <button class="vb-del" type="button" data-del-vision="${it.id}" aria-label="Remove">${ic('x')}</button>
+                </div>
+                <div class="vb-body">
+                  <div class="vb-title-row">
+                    <span class="vb-title">${esc(it.title)}</span>
+                    <span class="vb-sub">${p.streak} / ${p.target}d</span>
+                  </div>
+                  <div class="prog-track"><div class="prog-fill" style="width:${p.pct}%;background:${col}"></div></div>
+                  <div class="dim" style="font-size:11px">${esc(bucketLabel(it.bucket))}${p.pct >= 100 ? ' · Unlocked!' : ` · ${p.target - p.streak}d to sharpen`}</div>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      ` : `<div class="empty-state">No photos yet. Upload any personal goal photo from your gallery to track how close your streak gets you.</div>`}
     `;
   }
 
