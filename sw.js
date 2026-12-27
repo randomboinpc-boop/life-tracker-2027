@@ -1,4 +1,4 @@
-const CACHE_NAME = 'life-tracker-2027-v1';
+const CACHE_NAME = 'life-tracker-2027-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -31,6 +31,15 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+
+  let url;
+  try {
+    url = new URL(req.url);
+  } catch {
+    return;
+  }
+  // Never intercept or cache cross-origin requests
+  if (url.origin !== self.location.origin) return;
 
   event.respondWith(
     caches.match(req).then((cached) => {
