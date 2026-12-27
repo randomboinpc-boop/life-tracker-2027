@@ -96,6 +96,7 @@
       schemaVersion: 1,
       settings: {
         cigCap: 3,
+        cigPrice: 25,
         calorieTarget: 1800,
         proteinTarget: 120,
         waterTarget: 8,
@@ -217,6 +218,7 @@
       schemaVersion: 1,
       settings: {
         cigCap: Math.max(0, Math.round(safeNum(rawSet.cigCap, def.settings.cigCap))),
+        cigPrice: Math.max(0, safeNum(rawSet.cigPrice, def.settings.cigPrice)),
         calorieTarget: Math.max(500, Math.round(safeNum(rawSet.calorieTarget, def.settings.calorieTarget))),
         proteinTarget: Math.max(10, Math.round(safeNum(rawSet.proteinTarget, def.settings.proteinTarget))),
         waterTarget: Math.max(1, Math.round(safeNum(rawSet.waterTarget, def.settings.waterTarget))),
@@ -302,6 +304,9 @@
     const ev = state.events[idx];
     state.events.splice(idx, 1);
 
+    if (cascade && ev.bucket === 'cigs' && ev.type === 'cig') {
+      syncCigExpense(ev.date, 0);
+    }
     if (cascade && ev.refTable && ev.refId && Array.isArray(state[ev.refTable])) {
       state[ev.refTable] = state[ev.refTable].filter((r) => r.id !== ev.refId);
     }
@@ -476,6 +481,35 @@
     return state.events.some((e) => e.date === date && e.bucket === 'cigs' && e.type === 'smoke_free');
   }
 
+  function syncCigExpense(date, count) {
+    const finId = `fin_cig_${date}`;
+    const price = Math.max(0, Number(state.settings.cigPrice ?? 25) || 0);
+    const total = Math.round(count * price * 100) / 100;
+    const idx = state.finances.findIndex((f) => f.id === finId);
+    if (count <= 0 || total <= 0) {
+      if (idx !== -1) state.finances.splice(idx, 1);
+      return;
+    }
+    const cur = state.settings.currency || '₹';
+    const note = `Sutta (${count} × ${cur}${price})`;
+    if (idx !== -1) {
+      state.finances[idx].amount = total;
+      state.finances[idx].note = note;
+      state.finances[idx].date = date;
+      state.finances[idx].autoSource = 'cig';
+    } else {
+      state.finances.unshift({
+        id: finId,
+        date,
+        kind: 'expense',
+        amount: total,
+        category: 'Fun',
+        note,
+        autoSource: 'cig',
+      });
+    }
+  }
+
   function setDailyCigs(date, count) {
     const n = Math.max(0, Math.round(Number(count) || 0));
     const idx = state.events.findIndex((e) => e.date === date && e.bucket === 'cigs' && e.type === 'cig');
@@ -485,10 +519,14 @@
     }
     if (n === 0) {
       if (idx !== -1) state.events.splice(idx, 1);
+      syncCigExpense(date, 0);
       save();
       return;
     }
-    const label = n === 1 ? '1 cig' : `${n} cigs`;
+    const price = Math.max(0, Number(state.settings.cigPrice ?? 25) || 0);
+    const cur = state.settings.currency || '₹';
+    const cost = Math.round(n * price);
+    const label = n === 1 ? `1 cig (${cur}${cost})` : `${n} cigs (${cur}${cost})`;
     if (idx !== -1) {
       state.events[idx].value = n;
       state.events[idx].label = label;
@@ -505,6 +543,7 @@
         unit: 'cigs',
       });
     }
+    syncCigExpense(date, n);
     save();
   }
 
@@ -514,6 +553,7 @@
 
   function setSmokeFree(date) {
     state.events = state.events.filter((e) => !(e.date === date && e.bucket === 'cigs' && e.type === 'cig'));
+    syncCigExpense(date, 0);
     const existing = state.events.find((e) => e.date === date && e.bucket === 'cigs' && e.type === 'smoke_free');
     if (existing) {
       state.events = state.events.filter((e) => e.id !== existing.id);
