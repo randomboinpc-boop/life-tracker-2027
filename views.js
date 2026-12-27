@@ -145,7 +145,7 @@
         </div>
         <form class="input-row daily-quick-weight" data-target-date="${dk}">
           <input class="input daily-compact-input" name="kg" type="number" step="0.1" inputmode="decimal" placeholder="${todayWt ? `Logged ${todayWt.kg} kg` : `Weight kg (base ${s.weightBaseline})`}" required />
-          <button class="btn btn-sm" type="submit">Log kg</button>
+          <button class="btn btn-sm" type="submit" style="white-space:nowrap;flex-shrink:0">Log</button>
         </form>
       </section>
 
