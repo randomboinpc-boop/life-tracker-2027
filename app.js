@@ -835,6 +835,58 @@
     }
   });
 
+  // ---- Incoming One-Click Share Target (?title=&text=&url=) ----
+  function handleIncomingShare() {
+    if (!location.search) return;
+    const params = new URLSearchParams(location.search);
+    const title = (params.get('title') || '').trim();
+    const text = (params.get('text') || '').trim();
+    const url = (params.get('url') || '').trim();
+    if (!title && !text && !url) return;
+
+    // Clean query string immediately so refresh never re-triggers the share
+    try {
+      history.replaceState({}, '', location.pathname);
+    } catch { /* ignore */ }
+
+    // Deduplicate (Android apps often repeat title/url inside text)
+    const parts = [];
+    if (title && !text.includes(title)) parts.push(title);
+    if (text) parts.push(text);
+    if (url && !text.includes(url)) parts.push(url);
+    const combined = parts.join(' ').replace(/\s+/g, ' ').trim();
+    if (!combined) return;
+
+    const hasUrl = /https?:\/\/\S+/i.test(combined);
+    const parsed = P.parseInput(combined, S.getState().presets);
+
+    // If sharing a web link / video that fell back to generic custom, route cleanly to Brain Food
+    if (hasUrl && parsed.length === 1 && parsed[0].isCustom) {
+      const lower = combined.toLowerCase();
+      const kind = /youtu\.?be|vimeo|tiktok|instagram\.com\/reel/.test(lower) ? 'Video'
+        : /spotify|podcast|apple\.com\/.*podcast/.test(lower) ? 'Podcast'
+        : 'Article';
+      const label = title || combined;
+      ui.qlDraft = [{
+        bucket: 'brain',
+        type: 'brain',
+        kind,
+        title: label,
+        label,
+        display: `${kind}: ${label.slice(0, 42)}${label.length > 42 ? '…' : ''}`,
+      }];
+      qlInput.value = combined;
+      renderQuickLogPreview();
+      showToast('Shared link → Brain Food (tap Log)');
+    } else {
+      qlInput.value = combined;
+      ui.qlDraft = parsed;
+      renderQuickLogPreview();
+      showToast('Shared — review & tap Log');
+    }
+    qlInput.focus();
+  }
+
   // ---- Offline Service Worker ----
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
@@ -844,4 +896,5 @@
 
   // Initial paint
   renderMain();
+  handleIncomingShare();
 })();
