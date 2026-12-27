@@ -199,12 +199,12 @@
 
     const meta = {
       health: { metric: `${latestWt} kg`, sub: `${cals} kcal · ${prot}g protein today` },
-      cigs: { metric: `${cigs} / ${cap}`, sub: cigs === 0 && st.hasSmokeFreeBadge(today) ? 'Smoke-free logged today' : `${st.getUnderCapStreak()}d under-cap streak` },
-      brain: { metric: `${state.brainNotes.length} ${state.brainNotes.length === 1 ? 'note' : 'notes'}`, sub: readingCount ? `${readingCount} currently reading` : 'Add books, articles & takeaways' },
-      sex: { metric: `${weekOutreach} outreach`, sub: `This week · ${state.socialEntries.length} total ${state.socialEntries.length === 1 ? 'log' : 'logs'}` },
-      job: { metric: `${activeJobs} active`, sub: state.settings.currentRole.title ? `${state.settings.currentRole.title}${state.settings.currentRole.company ? ' @ ' + state.settings.currentRole.company : ''}` : 'Track roles, apps & interviews' },
-      hustle: { metric: `${tsoOpen} open`, sub: 'Weekly deliverables & milestones' },
-      finance: { metric: st.formatMoney(monthExp, cur), sub: 'Spent this month' },
+      cigs: { metric: `${cigs} / ${cap}`, sub: cigs === 0 && st.hasSmokeFreeBadge(today) ? 'Cigarette intake · smoke-free today' : `Cigarette intake · ${st.getUnderCapStreak()}d under cap` },
+      brain: { metric: `${state.brainNotes.length} ${state.brainNotes.length === 1 ? 'note' : 'notes'}`, sub: readingCount ? `${readingCount} currently reading` : 'Reading, learning & takeaways' },
+      sex: { metric: `${weekOutreach} outreach`, sub: `Dating & sex life · ${state.socialEntries.length} total ${state.socialEntries.length === 1 ? 'log' : 'logs'}` },
+      job: { metric: `${activeJobs} active`, sub: state.settings.currentRole.title ? `${state.settings.currentRole.title}${state.settings.currentRole.company ? ' @ ' + state.settings.currentRole.company : ''}` : 'Job roles, apps & interviews' },
+      hustle: { metric: `${tsoOpen} open`, sub: 'thesecondorder · deliverables & milestones' },
+      finance: { metric: st.formatMoney(monthExp, cur), sub: 'Income, expenses & savings' },
     };
 
     return `
@@ -768,7 +768,7 @@
 
       <section class="card">
         <div class="card-title-row" style="margin-bottom:6px">
-          <h3 class="card-title">thesecondorder · Weekly Ship Progress</h3>
+          <h3 class="card-title">Weekly Ship Progress</h3>
           <span class="tnum" style="font-size:13px;font-weight:700;color:var(--c-hustle)">${wPct}%</span>
         </div>
         <div class="prog-track" style="margin-bottom:12px"><div class="prog-fill" style="width:${wPct}%;background:var(--c-hustle)"></div></div>
