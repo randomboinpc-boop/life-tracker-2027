@@ -21,13 +21,21 @@
     `;
   }
 
-  // ---- TAB 1: ONE DAY, ONE PAGE ----
+  // ---- TAB 1: ONE DAY, ONE PAGE (Minimalist Journal Format) ----
   function renderDayPage(ui) {
     const st = S();
+    const state = st.getState();
     const dk = ui.dailyDate || st.dateKey();
+    const s = state.settings;
+    const cur = s.currency || '₹';
     const evs = st.getEventsByDate(dk);
     const isToday = dk === st.dateKey();
 
+    // Format date like "Monday, 28 Dec"
+    const dObj = st.parseDateKey(dk);
+    const dateHeading = dObj.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
+
+    // Distinct colored dots underneath date
     const seen = new Set();
     const miniDots = [];
     for (const ev of evs) {
@@ -43,22 +51,187 @@
       return `<span class="dot" style="background:${col}"></span>`;
     }).join('');
 
+    // Health
+    const minoxDone = st.hasHabitOnDate(dk, 'Hair meds');
+    const amlaDone = st.hasHabitOnDate(dk, 'Amla');
+    const water = st.getDailyNumericTotal(dk, 'health', 'water');
+    const cals = st.getDailyNumericTotal(dk, 'health', 'calories');
+    const prot = st.getDailyNumericTotal(dk, 'health', 'protein');
+
+    // Expenses for this day
+    const dayExps = state.finances.filter((f) => f.date === dk && f.kind === 'expense');
+    const expTotal = dayExps.reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+
+    // Cigarette #
+    const cigs = st.getDailyCigs(dk);
+    const cap = Number(s.cigCap) || 0;
+    const isSF = st.hasSmokeFreeBadge(dk);
+    const overCap = cigs > cap;
+
+    // Rest of categories (compact journal sections below)
+    const brainToday = state.brainNotes.filter((b) => b.date === dk);
+    const socToday = state.socialEntries.filter((e) => e.date === dk);
+    const outToday = socToday.filter((e) => e.kind === 'outreach').reduce((a, b) => a + (Number(b.count) || 1), 0);
+    const dateToday = socToday.filter((e) => e.kind === 'date').length;
+    const appsToday = evs.filter((e) => e.bucket === 'job' && (e.type === 'job_app' || e.type === 'job_pipeline')).reduce((a, b) => a + (Number(b.value) || 1), 0);
+    const tsoDone = st.hasHabitOnDate(dk, 'TSO sprint');
+
     return `
-      <div class="day-page-bar">
-        <button class="icon-btn" type="button" data-daily-move="-1" aria-label="Previous day" style="width:36px;height:36px">${ic('left')}</button>
-        <div class="day-page-center">
-          <span class="day-page-title">${esc(st.formatDatePretty(dk))}</span>
-          <div class="day-page-dots">
-            ${dotRow}
-            <span class="tnum">${evs.length} dot${evs.length === 1 ? '' : 's'}</span>
+      ${!isToday ? `<button class="btn btn-xs btn-block" type="button" data-daily-today>Jump back to Today</button>` : ''}
+      <article class="journal-sheet">
+        <div class="journal-date-head">
+          <button class="icon-btn" type="button" data-daily-move="-1" aria-label="Previous day" style="width:36px;height:36px;background:transparent">${ic('left')}</button>
+          <div class="journal-date-center">
+            <h2 class="journal-date-title">${esc(dateHeading)}</h2>
+            <div class="journal-mini-dots">${dotRow || `<span class="dim" style="font-size:11px">No logs yet</span>`}</div>
           </div>
+          <button class="icon-btn" type="button" data-daily-move="1" aria-label="Next day" style="width:36px;height:36px;background:transparent">${ic('right')}</button>
         </div>
-        <button class="icon-btn" type="button" data-daily-move="1" aria-label="Next day" style="width:36px;height:36px">${ic('right')}</button>
-      </div>
-      ${!isToday ? `<button class="btn btn-xs btn-block" type="button" data-daily-today>Jump to Today</button>` : ''}
-      <section class="card day-page-body">
-        ${renderDayDrawer(dk)}
-      </section>
+
+        <!-- HEALTH -->
+        <section class="journal-sec">
+          <div class="journal-h2-row">
+            <h3 class="journal-h2">Health</h3>
+            <button class="journal-open-ic" type="button" data-open-bucket="health" aria-label="Open Health">${ic('right')}</button>
+          </div>
+          <div class="journal-rows">
+            <button class="journal-row" type="button" data-health-habit="Hair meds" data-target-date="${dk}">
+              <span class="journal-row-left">
+                <span class="journal-check ${minoxDone ? 'done' : ''}" style="--accent:var(--c-health)">${minoxDone ? ic('checkSimple') : ''}</span>
+                <span class="journal-item-text ${minoxDone ? 'done' : ''}">Minoxidil</span>
+              </span>
+            </button>
+            <button class="journal-row" type="button" data-health-habit="Amla" data-target-date="${dk}">
+              <span class="journal-row-left">
+                <span class="journal-check ${amlaDone ? 'done' : ''}" style="--accent:var(--c-health)">${amlaDone ? ic('checkSimple') : ''}</span>
+                <span class="journal-item-text ${amlaDone ? 'done' : ''}">Amla</span>
+              </span>
+            </button>
+            <div class="journal-row" style="cursor:default">
+              <button type="button" data-water-add="1" data-target-date="${dk}" style="display:flex;align-items:center;gap:12px;background:none;border:none;color:inherit;padding:0;cursor:pointer;flex:1;text-align:left">
+                <span class="journal-check ${water > 0 ? 'done' : ''}" style="--accent:#38BDF8">${water > 0 ? ic('checkSimple') : ''}</span>
+                <span class="journal-item-text ${water > 0 ? 'done' : ''}">RO water</span>
+              </button>
+              <span class="journal-item-right">
+                ${water > 0 ? `<button type="button" data-water-add="-1" data-target-date="${dk}" style="background:none;border:none;color:var(--text-3);font-size:18px;padding:0 6px;cursor:pointer" aria-label="Decrease water">−</button>` : ''}
+                <span>${water}/${s.waterTarget}</span>
+              </span>
+            </div>
+          </div>
+          ${(cals || prot) ? `<div class="journal-quiet-meta"><span class="tnum">${cals} kcal · ${prot}g protein</span></div>` : ''}
+        </section>
+
+        <!-- EXPENSE -->
+        <section class="journal-sec">
+          <div class="journal-h2-row">
+            <h3 class="journal-h2">Expense</h3>
+            <span class="journal-h2-meta">
+              ${expTotal > 0 ? `<span style="color:var(--c-finance)">${st.formatMoney(expTotal, cur)}</span>` : ''}
+              <button class="journal-open-ic" type="button" data-open-bucket="finance" aria-label="Open Finances">${ic('right')}</button>
+            </span>
+          </div>
+          ${dayExps.length ? `
+            <div class="journal-rows" style="margin-bottom:4px">
+              ${dayExps.map((f) => `
+                <div class="journal-exp-row">
+                  <span class="journal-exp-name">${esc(f.note || f.category)}</span>
+                  <span class="journal-exp-amt">${st.formatMoney(f.amount, cur)}</span>
+                  <button class="del-btn" type="button" data-del-fin="${f.id}" style="width:26px;height:26px" aria-label="Remove">${ic('x')}</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+          <form class="journal-inline-form" id="journal-exp-form" data-target-date="${dk}">
+            <input class="journal-line-input" name="note" id="journal-exp-note" placeholder="Zomato, Sutta…" style="flex:1" required />
+            <input class="journal-line-input" name="amount" type="number" step="0.01" inputmode="decimal" placeholder="${esc(cur)}" style="width:76px;text-align:right" required />
+            <button class="btn btn-xs btn-primary" type="submit" style="flex-shrink:0">Add</button>
+          </form>
+          <div class="journal-quick-exp-chips">
+            <button class="journal-sub-link" type="button" data-fill-exp="Zomato">Zomato</button>
+            <button class="journal-sub-link" type="button" data-fill-exp="Sutta">Sutta</button>
+            <button class="journal-sub-link" type="button" data-fill-exp="Cab">Cab</button>
+            <button class="journal-sub-link" type="button" data-fill-exp="Chai">Chai</button>
+          </div>
+        </section>
+
+        <!-- CIGARETTE # -->
+        <section class="journal-sec">
+          <div class="journal-h2-row">
+            <h3 class="journal-h2">Cigarette #</h3>
+            <span class="journal-h2-meta">
+              <span class="dim">cap ${cap}</span>
+              <button class="journal-open-ic" type="button" data-open-bucket="cigs" aria-label="Open Habits">${ic('right')}</button>
+            </span>
+          </div>
+          <div class="journal-counter">
+            <div class="journal-counter-controls">
+              <button class="journal-c-btn" type="button" data-cig-delta="-1" data-target-date="${dk}" aria-label="Decrease">${ic('minus')}</button>
+              <span class="journal-c-val" style="color:${overCap ? 'var(--c-cigs)' : (isSF ? 'var(--c-health)' : 'var(--text)')}">${cigs}</span>
+              <button class="journal-c-btn" type="button" data-cig-delta="1" data-target-date="${dk}" aria-label="Increase">${ic('plus')}</button>
+            </div>
+            <button class="journal-sub-link ${isSF ? 'done' : ''}" type="button" data-cig-smokefree data-target-date="${dk}">${isSF ? '✓ Smoke-free' : 'Smoke-free'}</button>
+          </div>
+        </section>
+
+        <!-- BRAIN FOOD -->
+        <section class="journal-sec journal-sec-sm">
+          <div class="journal-h2-row">
+            <h3 class="journal-h2"><span class="chip-dot" style="background:var(--c-brain)"></span>Brain Food</h3>
+            <button class="journal-open-ic" type="button" data-open-bucket="brain" aria-label="Open Brain Food">${ic('right')}</button>
+          </div>
+          ${brainToday.map((b) => `
+            <div class="journal-exp-row">
+              <span class="journal-exp-name" style="font-size:14px">${esc(b.title)}</span>
+              <button class="del-btn" type="button" data-del-brain="${b.id}" style="width:26px;height:26px">${ic('x')}</button>
+            </div>
+          `).join('')}
+          <form class="journal-inline-form" id="journal-brain-form" data-target-date="${dk}">
+            <input class="journal-line-input" name="title" placeholder="What are you reading / watching…" style="flex:1" required />
+            <button class="btn btn-xs" type="submit" style="flex-shrink:0">Add</button>
+          </form>
+        </section>
+
+        <!-- SOCIAL -->
+        <section class="journal-sec journal-sec-sm">
+          <div class="journal-h2-row">
+            <h3 class="journal-h2"><span class="chip-dot" style="background:var(--c-sex)"></span>Social</h3>
+            <button class="journal-open-ic" type="button" data-open-bucket="sex" aria-label="Open Social">${ic('right')}</button>
+          </div>
+          <div class="journal-chip-row">
+            <button class="journal-sub-link ${outToday > 0 ? 'done' : ''}" style="${outToday > 0 ? 'border-color:var(--c-sex);color:var(--c-sex);background:rgba(236,72,153,0.12)' : ''}" type="button" data-social-quick="outreach" data-target-date="${dk}">+1 Outreach${outToday ? ` (${outToday})` : ''}</button>
+            <button class="journal-sub-link ${dateToday > 0 ? 'done' : ''}" style="${dateToday > 0 ? 'border-color:var(--c-sex);color:var(--c-sex);background:rgba(236,72,153,0.12)' : ''}" type="button" data-social-quick="date" data-target-date="${dk}">+1 Date${dateToday ? ` (${dateToday})` : ''}</button>
+            <button class="journal-sub-link" type="button" data-social-quick="checkin" data-target-date="${dk}">Check-in</button>
+          </div>
+        </section>
+
+        <!-- CAREER -->
+        <section class="journal-sec journal-sec-sm">
+          <div class="journal-h2-row">
+            <h3 class="journal-h2"><span class="chip-dot" style="background:var(--c-job)"></span>Career</h3>
+            <span class="journal-h2-meta">
+              <span>${appsToday} app${appsToday === 1 ? '' : 's'}</span>
+              <button class="journal-open-ic" type="button" data-open-bucket="job" aria-label="Open Career">${ic('right')}</button>
+            </span>
+          </div>
+          <div class="journal-chip-row">
+            <button class="journal-sub-link" type="button" data-job-quickapp data-target-date="${dk}">+1 Job app</button>
+          </div>
+        </section>
+
+        <!-- SIDE PROJECT -->
+        <section class="journal-sec journal-sec-sm">
+          <div class="journal-h2-row">
+            <h3 class="journal-h2"><span class="chip-dot" style="background:var(--c-hustle)"></span>Side Project</h3>
+            <button class="journal-open-ic" type="button" data-open-bucket="hustle" aria-label="Open Side Project">${ic('right')}</button>
+          </div>
+          <button class="journal-row" type="button" data-hustle-sprint data-target-date="${dk}" style="min-height:38px">
+            <span class="journal-row-left">
+              <span class="journal-check ${tsoDone ? 'done' : ''}" style="--accent:var(--c-hustle)">${tsoDone ? ic('checkSimple') : ''}</span>
+              <span class="journal-item-text ${tsoDone ? 'done' : ''}" style="font-size:15px">thesecondorder sprint</span>
+            </span>
+          </button>
+        </section>
+      </article>
     `;
   }
 
