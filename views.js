@@ -1143,13 +1143,68 @@
     const dBackup = st.daysSinceBackup();
     const backupText = dBackup === null ? 'Never backed up yet' : dBackup === 0 ? 'Backed up today' : `Last backup ${dBackup}d ago`;
 
+    const syncCfg = window.Sync ? window.Sync.getConfig() : { url: '', token: '', autoSync: true, lastSyncAt: null, lastError: null, dirty: false };
+    const syncSt = window.Sync ? window.Sync.getStatus() : { configured: false, state: 'idle' };
+    const syncBadge = !syncSt.configured
+      ? 'Not connected'
+      : syncSt.state === 'syncing'
+        ? 'Syncing…'
+        : syncSt.lastError
+          ? 'Sync error'
+          : syncSt.dirty
+            ? 'Pending push'
+            : syncSt.lastSyncAt
+              ? `Synced ${new Date(syncSt.lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+              : 'Connected';
+    const syncColor = !syncSt.configured
+      ? 'var(--text-3)'
+      : syncSt.lastError
+        ? '#FCA5A5'
+        : syncSt.dirty || syncSt.state === 'syncing'
+          ? '#FDE047'
+          : 'var(--c-health)';
+
     return `
+      <div class="card card-tight" style="background:var(--bg)">
+        <div class="card-title-row">
+          <h3 class="card-title">Google Sheets Sync</h3>
+          <span class="badge" style="color:${syncColor}">${esc(syncBadge)}</span>
+        </div>
+        <p class="dim" style="font-size:12px;margin:0 0 10px">Syncs your logs to your own private Google Sheet (for Gemini &amp; spreadsheet access) while keeping instant offline use. Token stays on this device and is never included in JSON backups.</p>
+        ${syncSt.lastError ? `<div style="font-size:12px;color:#FCA5A5;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:7px 9px;margin-bottom:8px">${esc(syncSt.lastError)}</div>` : ''}
+        <form id="sync-config-form" style="display:flex;flex-direction:column;gap:8px">
+          <label class="field">
+            <span class="field-label">Apps Script Web App URL</span>
+            <input class="input" name="url" type="url" value="${esc(syncCfg.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" />
+          </label>
+          <label class="field">
+            <span class="field-label">Secret Sync Token</span>
+            <input class="input" name="token" type="password" value="${esc(syncCfg.token || '')}" placeholder="Same token set in Code.gs" autocomplete="off" />
+          </label>
+          <label class="toggle-row">
+            <span>Auto-sync changes when online</span>
+            <input type="checkbox" name="autoSync" ${syncCfg.autoSync ? 'checked' : ''} />
+          </label>
+          <div class="input-grid-2">
+            <button class="btn btn-primary btn-sm" type="submit">Save config</button>
+            <button class="btn btn-sm" type="button" data-sync-test ${!syncSt.configured ? 'disabled' : ''}>Test link</button>
+          </div>
+        </form>
+        ${syncSt.configured ? `
+          <div class="input-grid-2" style="margin-top:8px">
+            <button class="btn btn-sm" type="button" data-sync-push>Push → Sheet</button>
+            <button class="btn btn-sm" type="button" data-sync-pull>Pull ← Sheet</button>
+          </div>
+          <button class="btn btn-xs btn-ghost btn-block" style="margin-top:6px;color:#FCA5A5" type="button" data-sync-disconnect>Disconnect Sheet</button>
+        ` : ''}
+      </div>
+
       <div class="card card-tight" style="background:var(--bg)">
         <div class="card-title-row">
           <h3 class="card-title">Backup &amp; Local Data</h3>
           <span class="badge" style="color:${dBackup === null || dBackup >= 7 ? '#FDE047' : 'var(--c-health)'}">${backupText}</span>
         </div>
-        <p class="dim" style="font-size:12px;margin:0 0 10px">100% of your data lives only on this device. Export a JSON backup regularly so clearing browser data never loses your year.</p>
+        <p class="dim" style="font-size:12px;margin:0 0 10px">Export a JSON backup regularly so clearing browser data never loses your year.</p>
         <div class="input-grid-2" style="margin-bottom:8px">
           <button class="btn btn-primary" type="button" data-backup-export>${ic('download')} Export JSON</button>
           <button class="btn" type="button" data-backup-import>${ic('upload')} Import JSON</button>
