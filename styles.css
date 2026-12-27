@@ -145,6 +145,44 @@ body {
   border-radius: 999px;
   cursor: pointer;
 }
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sync-pill .s-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c-health);
+}
+.sync-pill.dirty .s-dot { background: #FACC15; }
+.sync-pill.syncing .s-dot { background: #38BDF8; animation: pulseDot 1s infinite ease-in-out; }
+.sync-pill.error { border-color: rgba(239, 68, 68, 0.45); color: #FCA5A5; }
+.sync-pill.error .s-dot { background: var(--c-cigs); }
+@keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--c-health);
+}
 
 /* Main Scroll View */
 .main-view {
