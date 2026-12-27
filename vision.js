@@ -1,6 +1,7 @@
 // Private device-only Vision Board storage (never leaves your phone, never synced to Sheets/GitHub/JSON).
 (function () {
   const VISION_KEY = 'life_tracker_2027_vision_v1';
+  const IMG_EXT_RE = /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i;
 
   function loadItems() {
     try {
@@ -28,38 +29,90 @@
     return items.slice();
   }
 
-  function compressImage(file, maxDim = 640, quality = 0.72) {
+  function drawToJpeg(source, srcW, srcH, maxDim, quality) {
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const width = Math.max(1, Math.round(srcW * scale));
+    const height = Math.max(1, Math.round(srcH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable on this browser.');
+    ctx.fillStyle = '#09090B';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(source, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+
+  function loadViaObjectUrl(file) {
     return new Promise((resolve, reject) => {
-      if (!file || !file.type || !file.type.startsWith('image/')) {
-        reject(new Error('Please choose an image file.'));
-        return;
-      }
-      if (file.size > 12 * 1024 * 1024) {
-        reject(new Error('Image too large (max 12 MB).'));
-        return;
-      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          resolve({ src: img, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height, cleanup: () => URL.revokeObjectURL(url) });
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Image format not supported (try JPG or PNG screenshot).'));
+      };
+      img.src = url;
+    });
+  }
+
+  function loadViaDataUrl(file) {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Could not read image.'));
+      reader.onerror = () => reject(new Error('Browser blocked reading this file. Try picking a JPG/PNG from Files.'));
       reader.onload = () => {
         const img = new Image();
-        img.onerror = () => reject(new Error('Invalid image file.'));
-        img.onload = () => {
-          let { width, height } = img;
-          const scale = Math.min(1, maxDim / Math.max(width, height));
-          width = Math.max(1, Math.round(width * scale));
-          height = Math.max(1, Math.round(height * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          const dataUrl = canvas.toDataURL('image/jpeg', quality);
-          resolve(dataUrl);
-        };
+        img.onload = () => resolve({ src: img, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height, cleanup: () => {} });
+        img.onerror = () => reject(new Error('Unsupported image format (try JPG or PNG).'));
         img.src = String(reader.result);
       };
       reader.readAsDataURL(file);
     });
+  }
+
+  async function compressImage(file, maxDim = 640, quality = 0.72) {
+    if (!file) throw new Error('Please choose an image file.');
+    const looksImage = (file.type && file.type.startsWith('image/')) || IMG_EXT_RE.test(file.name || '');
+    if (!looksImage) {
+      throw new Error('Please pick a JPG, PNG, or WebP photo.');
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      throw new Error('Image too large (max 20 MB).');
+    }
+
+    // 1. Try createImageBitmap (fastest & handles Android gallery streams best)
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bmp = await createImageBitmap(file);
+        try {
+          return drawToJpeg(bmp, bmp.width, bmp.height, maxDim, quality);
+        } finally {
+          if (bmp.close) bmp.close();
+        }
+      } catch { /* fall through to objectURL */ }
+    }
+
+    // 2. Fallback: URL.createObjectURL (avoids duplicating huge base64 strings)
+    try {
+      const loaded = await loadViaObjectUrl(file);
+      try {
+        return drawToJpeg(loaded.src, loaded.w, loaded.h, maxDim, quality);
+      } finally {
+        loaded.cleanup();
+      }
+    } catch { /* fall through to FileReader */ }
+
+    // 3. Final fallback: FileReader data URL
+    const loaded = await loadViaDataUrl(file);
+    return drawToJpeg(loaded.src, loaded.w, loaded.h, maxDim, quality);
   }
 
   function addItem({ title, bucket = 'all', targetDays = 30, blurReveal = true, img }) {
