@@ -23,8 +23,15 @@
     jobStage: 'All',
     qlDate: today,
     qlDraft: [],
-    sheet: null, // { type: 'day'|'settings'|'import', date?: string }
+    sheet: null, // { type: 'day'|'settings'|'import'|'ai', date?: string }
     pendingImport: null,
+    aiMode: 'summarize',
+    aiStyle: 'listicle',
+    aiInput: '',
+    aiQuestion: '',
+    aiBusy: false,
+    aiError: '',
+    aiResult: null,
   };
 
   // DOM refs
@@ -35,6 +42,7 @@
   const settingsBtn = document.getElementById('settings-btn');
   const backupAlertBtn = document.getElementById('backup-alert-btn');
   const syncStatusBtn = document.getElementById('sync-status-btn');
+  const aiBtn = document.getElementById('ai-btn');
 
   const qlForm = document.getElementById('quicklog-form');
   const qlInput = document.getElementById('quicklog-input');
@@ -60,6 +68,7 @@
   // Populate static chrome icons
   backBtn.innerHTML = window.icon('back');
   settingsBtn.innerHTML = window.icon('settings');
+  if (aiBtn) aiBtn.innerHTML = window.icon('spark');
   sheetClose.innerHTML = window.icon('x');
   qlIcon.innerHTML = window.icon('spark');
   document.querySelectorAll('.nav-icon').forEach((el) => {
@@ -175,6 +184,11 @@
       sheetSubtitle.textContent = 'Choose how to restore your JSON file';
       sheetSubtitle.classList.remove('hidden');
       sheetBody.innerHTML = V.renderImportPreview(ui.pendingImport.summary);
+    } else if (ui.sheet.type === 'ai') {
+      sheetTitle.textContent = 'AI Assistant';
+      sheetSubtitle.textContent = 'Summarize videos · ask your calendar';
+      sheetSubtitle.classList.remove('hidden');
+      sheetBody.innerHTML = V.renderAISheet(ui);
     }
   }
 
@@ -346,6 +360,10 @@
   settingsBtn.addEventListener('click', () => openSheet({ type: 'settings' }));
   backupAlertBtn.addEventListener('click', () => openSheet({ type: 'settings' }));
   if (syncStatusBtn) syncStatusBtn.addEventListener('click', () => openSheet({ type: 'settings' }));
+  if (aiBtn) aiBtn.addEventListener('click', () => {
+    ui.aiError = '';
+    openSheet({ type: 'ai' });
+  });
   sheetClose.addEventListener('click', closeSheet);
   sheetBackdrop.addEventListener('click', (e) => {
     if (e.target === sheetBackdrop) closeSheet();
@@ -366,6 +384,8 @@
       '[data-tl-q],[data-toggle-ms],[data-del-ms],' +
       '[data-day-preset],[data-backup-export],[data-backup-import],[data-import-confirm],' +
       '[data-sync-test],[data-sync-push],[data-sync-pull],[data-sync-disconnect],' +
+      '[data-open-ai],[data-open-settings],[data-ai-mode],[data-ai-style],[data-ai-test],[data-ai-clear],' +
+      '[data-ai-save-brain],[data-ai-save-workout],[data-ai-copy],' +
       '[data-del-preset],[data-reset-all]'
     );
     if (!el) return;
@@ -652,6 +672,63 @@
       return;
     }
 
+    // AI Assistant actions
+    if (el.dataset.openAi) {
+      ui.aiMode = el.dataset.openAi;
+      ui.aiError = '';
+      openSheet({ type: 'ai' });
+      return;
+    }
+    if ('openSettings' in el.dataset) {
+      openSheet({ type: 'settings' });
+      return;
+    }
+    if (el.dataset.aiMode) {
+      ui.aiMode = el.dataset.aiMode;
+      ui.aiError = '';
+      ui.aiResult = null;
+      renderSheet();
+      return;
+    }
+    if (el.dataset.aiStyle) {
+      ui.aiStyle = el.dataset.aiStyle;
+      renderSheet();
+      return;
+    }
+    if ('aiTest' in el.dataset && window.AI) {
+      showToast('Testing Gemini key…');
+      window.AI.testKey().then(() => showToast('Gemini key works!')).catch((err) => showToast(`Key error: ${err.message}`));
+      return;
+    }
+    if ('aiClear' in el.dataset && window.AI) {
+      if (confirm('Remove Gemini API key from this device?')) {
+        window.AI.clearConfig();
+        renderSheet();
+        showToast('API key removed');
+      }
+      return;
+    }
+    if ('aiSaveBrain' in el.dataset && ui.aiResult && typeof ui.aiResult === 'object') {
+      const r = ui.aiResult;
+      const noteText = r.url ? `${r.url}\n\n${r.text}` : r.text;
+      S.addBrainNote({ date: ui.dailyDate || S.dateKey(), title: r.title, kind: r.kind || 'Video', status: 'Reading', note: noteText });
+      closeSheet();
+      showToast('Saved to Brain Food');
+      return;
+    }
+    if ('aiSaveWorkout' in el.dataset && ui.aiResult && typeof ui.aiResult === 'object') {
+      const r = ui.aiResult;
+      S.addWorkout(ui.dailyDate || S.dateKey(), r.title, 30, r.url || '');
+      closeSheet();
+      showToast('Logged as Workout');
+      return;
+    }
+    if ('aiCopy' in el.dataset && ui.aiResult) {
+      const text = typeof ui.aiResult === 'string' ? ui.aiResult : ui.aiResult.text;
+      navigator.clipboard.writeText(text).then(() => showToast('Copied to clipboard')).catch(() => showToast('Could not copy'));
+      return;
+    }
+
     if (el.dataset.delPreset) {
       S.deletePreset(el.dataset.delPreset);
       return;
@@ -776,6 +853,30 @@
         weightTarget: Number(fd.get('weightTarget')) || 78,
       });
       showToast('Targets saved');
+    } else if (f.id === 'ai-config-form' && window.AI) {
+      window.AI.saveConfig({ apiKey: fd.get('apiKey'), model: fd.get('model') });
+      renderSheet();
+      showToast(window.AI.isConfigured() ? 'Gemini key saved — tap Test key' : 'AI settings saved');
+    } else if (f.id === 'ai-summarize-form' && window.AI) {
+      ui.aiInput = String(fd.get('input') || '').trim();
+      ui.aiBusy = true;
+      ui.aiError = '';
+      ui.aiResult = null;
+      renderSheet();
+      window.AI.summarizeContent(ui.aiInput, ui.aiStyle || 'listicle')
+        .then((res) => { ui.aiResult = res; })
+        .catch((err) => { ui.aiError = err.message || 'Could not summarize.'; })
+        .finally(() => { ui.aiBusy = false; if (ui.sheet && ui.sheet.type === 'ai') renderSheet(); });
+    } else if (f.id === 'ai-chat-form' && window.AI) {
+      ui.aiQuestion = String(fd.get('question') || '').trim();
+      ui.aiBusy = true;
+      ui.aiError = '';
+      ui.aiResult = null;
+      renderSheet();
+      window.AI.askCalendar(ui.aiQuestion, S.getState())
+        .then((text) => { ui.aiResult = text; })
+        .catch((err) => { ui.aiError = err.message || 'Request failed.'; })
+        .finally(() => { ui.aiBusy = false; if (ui.sheet && ui.sheet.type === 'ai') renderSheet(); });
     } else if (f.id === 'sync-config-form' && window.Sync) {
       const res = window.Sync.saveConfig({
         url: fd.get('url'),
@@ -883,7 +984,18 @@
     const hasUrl = /https?:\/\/\S+/i.test(combined);
     const parsed = P.parseInput(combined, S.getState().presets);
 
-    // If sharing a web link / video that fell back to generic custom, route cleanly to Brain Food
+    // If sharing a link / video and AI key is configured, open AI Summarize sheet straight away!
+    if (hasUrl && parsed.length === 1 && parsed[0].isCustom && window.AI && window.AI.isConfigured()) {
+      ui.aiMode = 'summarize';
+      ui.aiInput = combined;
+      ui.aiError = '';
+      ui.aiResult = null;
+      openSheet({ type: 'ai' });
+      showToast('Shared link ready — tap Generate');
+      return;
+    }
+
+    // Otherwise route cleanly via Quick-Log
     if (hasUrl && parsed.length === 1 && parsed[0].isCustom) {
       const lower = combined.toLowerCase();
       const kind = /youtu\.?be|vimeo|tiktok|instagram\.com\/reel/.test(lower) ? 'Video'
