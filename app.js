@@ -98,7 +98,7 @@
     } else if (ui.tab === 'buckets' && ui.activeBucket) {
       const b = S.BUCKET_MAP[ui.activeBucket];
       titleEl.textContent = b ? b.name : 'Bucket';
-      subtitleEl.textContent = 'Focused tracker';
+      subtitleEl.textContent = (b && b.subtitle) || 'Focused tracker';
     } else if (ui.tab === 'buckets') {
       titleEl.textContent = 'Life Buckets';
       subtitleEl.textContent = '7 focused trackers';
