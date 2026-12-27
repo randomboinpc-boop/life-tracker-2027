@@ -571,22 +571,103 @@
     save();
   }
 
+  function extractSafeUrl(text) {
+    const m = String(text || '').match(/https?:\/\/[^\s"'<>]+/i);
+    if (!m) return '';
+    try {
+      const u = new URL(m[0]);
+      return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+    } catch {
+      return '';
+    }
+  }
+
   // ---- Brain Food ----
-  function addBrainNote({ date, title, kind = 'Book', status = 'Reading', note = '' }) {
+  function addBrainNote({ date, title, kind = 'Book', status = 'Reading', note = '', url = '' }) {
     const id = uid('br');
     const cleanTitle = String(title || '').trim();
     if (!cleanTitle) return;
-    state.brainNotes.unshift({ id, date: date || dateKey(), title: cleanTitle, kind, status, note: note.trim() });
-    state.events.push({
-      id: uid('ev'),
-      date: date || dateKey(),
-      timestamp: Date.now(),
-      bucket: 'brain',
-      type: 'brain',
-      label: cleanTitle,
-      refTable: 'brainNotes',
-      refId: id,
-    });
+    const cleanUrl = extractSafeUrl(url || note || cleanTitle);
+    const d = date || dateKey();
+    state.brainNotes.unshift({ id, date: d, title: cleanTitle, kind, status, note: note.trim(), url: cleanUrl });
+    // Queue items don't drop a calendar dot until actually read/completed
+    if (status !== 'Queue') {
+      state.events.push({
+        id: uid('ev'),
+        date: d,
+        timestamp: Date.now(),
+        bucket: 'brain',
+        type: 'brain',
+        label: cleanTitle,
+        refTable: 'brainNotes',
+        refId: id,
+      });
+    }
+    save();
+  }
+
+  function bulkAddBrainQueue(rawText) {
+    const lines = String(rawText || '').split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    let added = 0;
+    const d = dateKey();
+    for (const line of lines) {
+      const cleanUrl = extractSafeUrl(line);
+      let title = line;
+      if (cleanUrl && line.includes(' ')) {
+        title = line.replace(cleanUrl, '').replace(/[-–|:]+\s*$/, '').trim() || cleanUrl;
+      }
+      const kind = /youtu\.?be|vimeo/i.test(cleanUrl || line) ? 'Video'
+        : /podcast|spotify/i.test(cleanUrl || line) ? 'Podcast'
+        : cleanUrl ? 'Article'
+        : 'Article';
+      state.brainNotes.push({
+        id: uid('br'),
+        date: d,
+        title: title.slice(0, 140),
+        kind,
+        status: 'Queue',
+        note: '',
+        url: cleanUrl,
+      });
+      added++;
+    }
+    if (added > 0) save();
+    return added;
+  }
+
+  function getBrainSuggestions() {
+    const reading = state.brainNotes.filter((b) => b.status === 'Reading');
+    const queued = state.brainNotes.filter((b) => b.status === 'Queue');
+    return [...reading, ...queued];
+  }
+
+  function getBrainPick(date = dateKey(), skipOffset = 0) {
+    const pool = getBrainSuggestions();
+    if (!pool.length) return null;
+    const d = parseDateKey(date);
+    const dayNum = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    const idx = ((dayNum + skipOffset) % pool.length + pool.length) % pool.length;
+    return { item: pool[idx], index: idx + 1, total: pool.length };
+  }
+
+  function completeBrainNote(id, date = dateKey()) {
+    const item = state.brainNotes.find((b) => b.id === id);
+    if (!item) return;
+    item.status = 'Done';
+    item.completedDate = date;
+    const alreadyDot = state.events.some((e) => e.date === date && e.bucket === 'brain' && e.refTable === 'brainNotes' && e.refId === id);
+    if (!alreadyDot) {
+      state.events.push({
+        id: uid('ev'),
+        date,
+        timestamp: Date.now(),
+        bucket: 'brain',
+        type: 'brain',
+        label: `Read: ${item.title}`,
+        refTable: 'brainNotes',
+        refId: id,
+      });
+    }
     save();
   }
 
@@ -1083,6 +1164,10 @@
     addCigs,
     setSmokeFree,
     addBrainNote,
+    bulkAddBrainQueue,
+    getBrainSuggestions,
+    getBrainPick,
+    completeBrainNote,
     updateBrainStatus,
     deleteBrainNote,
     addSocialEntry,
