@@ -373,7 +373,7 @@
   document.addEventListener('click', (e) => {
     const el = e.target.closest(
       '[data-open-day],[data-filter-bucket],[data-cal-move],[data-cal-jump],[data-del-event],' +
-      '[data-daily-move],[data-daily-today],' +
+      '[data-daily-move],[data-daily-today],[data-fill-exp],[data-social-quick],[data-hustle-sprint],' +
       '[data-open-bucket],[data-health-habit],[data-water-add],[data-cal-add],[data-prot-add],' +
       '[data-del-weight],[data-del-workout],[data-cig-delta],[data-cig-smokefree],' +
       '[data-brain-filter],[data-del-brain],[data-del-social],' +
@@ -403,6 +403,25 @@
       ui.qlDate = ui.dailyDate;
       ui.selectedDate = ui.dailyDate;
       renderMain();
+      return;
+    }
+    if (el.dataset.fillExp) {
+      const noteEl = document.getElementById('journal-exp-note');
+      const amtEl = document.querySelector('#journal-exp-form input[name="amount"]');
+      if (noteEl) noteEl.value = el.dataset.fillExp;
+      if (amtEl) amtEl.focus();
+      return;
+    }
+    if (el.dataset.socialQuick) {
+      const dk = el.dataset.targetDate || ui.dailyDate || S.dateKey();
+      S.addSocialEntry({ date: dk, kind: el.dataset.socialQuick, count: 1 });
+      showToast(`Logged ${el.dataset.socialQuick}`);
+      return;
+    }
+    if ('hustleSprint' in el.dataset) {
+      const dk = el.dataset.targetDate || ui.dailyDate || S.dateKey();
+      const preset = S.getState().presets.find((p) => p.label === 'TSO sprint') || { bucket: 'hustle', label: 'TSO sprint', type: 'hustle', value: 1 };
+      S.togglePreset(dk, preset);
       return;
     }
 
@@ -465,11 +484,11 @@
 
     // Health
     if (el.dataset.healthHabit) {
-      S.toggleHealthHabit(S.dateKey(), el.dataset.healthHabit);
+      S.toggleHealthHabit(el.dataset.targetDate || S.dateKey(), el.dataset.healthHabit);
       return;
     }
     if (el.dataset.waterAdd) {
-      S.addWater(S.dateKey(), Number(el.dataset.waterAdd));
+      S.addWater(el.dataset.targetDate || S.dateKey(), Number(el.dataset.waterAdd));
       return;
     }
     if (el.dataset.calAdd) {
@@ -493,11 +512,11 @@
 
     // Cigs
     if (el.dataset.cigDelta) {
-      S.addCigs(S.dateKey(), Number(el.dataset.cigDelta));
+      S.addCigs(el.dataset.targetDate || S.dateKey(), Number(el.dataset.cigDelta));
       return;
     }
     if ('cigSmokefree' in el.dataset) {
-      S.setSmokeFree(S.dateKey());
+      S.setSmokeFree(el.dataset.targetDate || S.dateKey());
       return;
     }
 
@@ -520,7 +539,7 @@
 
     // Job
     if ('jobQuickapp' in el.dataset) {
-      S.addJobAppCount(S.dateKey(), 1);
+      S.addJobAppCount(el.dataset.targetDate || S.dateKey(), 1);
       showToast('+1 Job app logged');
       return;
     }
@@ -772,7 +791,26 @@
     e.preventDefault();
     const fd = new FormData(f);
 
-    if (f.id === 'day-custom-form') {
+    if (f.id === 'journal-exp-form') {
+      const dk = f.dataset.targetDate || ui.dailyDate || S.dateKey();
+      const note = String(fd.get('note') || '').trim();
+      const amt = Number(fd.get('amount'));
+      if (amt > 0) {
+        const cat = /zomato|swiggy|food|chai|coffee|lunch|dinner|breakfast/i.test(note) ? 'Food'
+          : /cab|uber|ola|auto|metro/i.test(note) ? 'Transport'
+          : /sutta|cig/i.test(note) ? 'Fun'
+          : 'Other';
+        S.addFinance({ date: dk, kind: 'expense', amount: amt, category: cat, note });
+        showToast(`Logged ₹${amt} ${note}`);
+      }
+    } else if (f.id === 'journal-brain-form') {
+      const dk = f.dataset.targetDate || ui.dailyDate || S.dateKey();
+      const title = String(fd.get('title') || '').trim();
+      if (title) {
+        S.addBrainNote({ date: dk, title, kind: /https?:\/\//i.test(title) ? 'Article' : 'Note', status: 'Reading' });
+        showToast('Saved to Brain Food');
+      }
+    } else if (f.id === 'day-custom-form') {
       const dk = f.dataset.day;
       const label = fd.get('label');
       const bucket = fd.get('bucket');
