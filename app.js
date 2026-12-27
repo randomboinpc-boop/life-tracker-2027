@@ -20,6 +20,7 @@
     finQuery: '',
     brainStatus: 'All',
     brainQuery: '',
+    brainSkip: 0,
     jobStage: 'All',
     qlDate: today,
     qlDraft: [],
@@ -376,7 +377,7 @@
       '[data-daily-move],[data-daily-today],[data-fill-exp],[data-social-quick],[data-hustle-sprint],' +
       '[data-open-bucket],[data-health-habit],[data-water-add],[data-cal-add],[data-prot-add],' +
       '[data-del-weight],[data-del-workout],[data-cig-delta],[data-cig-smokefree],' +
-      '[data-brain-filter],[data-del-brain],[data-del-social],' +
+      '[data-brain-filter],[data-brain-done],[data-brain-skip],[data-del-brain],[data-del-social],' +
       '[data-job-quickapp],[data-job-filter],[data-del-job],' +
       '[data-toggle-hustle],[data-del-hustle],' +
       '[data-fin-move],[data-fin-kind],[data-del-fin],[data-export-fin-csv],[data-export-job-csv],' +
@@ -523,6 +524,16 @@
     // Brain Food
     if (el.dataset.brainFilter) {
       ui.brainStatus = el.dataset.brainFilter;
+      renderMain();
+      return;
+    }
+    if (el.dataset.brainDone) {
+      S.completeBrainNote(el.dataset.brainDone, el.dataset.targetDate || ui.dailyDate || S.dateKey());
+      showToast('Marked Done · dot added');
+      return;
+    }
+    if ('brainSkip' in el.dataset) {
+      ui.brainSkip = (ui.brainSkip || 0) + 1;
       renderMain();
       return;
     }
@@ -807,9 +818,13 @@
       const dk = f.dataset.targetDate || ui.dailyDate || S.dateKey();
       const title = String(fd.get('title') || '').trim();
       if (title) {
-        S.addBrainNote({ date: dk, title, kind: /https?:\/\//i.test(title) ? 'Article' : 'Note', status: 'Reading' });
-        showToast('Saved to Brain Food');
+        const hasUrl = /https?:\/\//i.test(title);
+        S.addBrainNote({ date: dk, title, kind: hasUrl ? 'Article' : 'Article', status: 'Queue', url: hasUrl ? title : '' });
+        showToast('Added to reading queue');
       }
+    } else if (f.id === 'brain-bulk-form') {
+      const n = S.bulkAddBrainQueue(fd.get('lines'));
+      showToast(`Added ${n} item${n === 1 ? '' : 's'} to Queue`);
     } else if (f.id === 'day-custom-form') {
       const dk = f.dataset.day;
       const label = fd.get('label');
