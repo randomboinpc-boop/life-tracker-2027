@@ -21,61 +21,16 @@
     `;
   }
 
-  // ---- TAB 1: TODAY (DAILY LOG WITH ALL 7 CATEGORIES) ----
-  function renderTodayView(ui) {
+  // ---- TAB 1: ONE DAY, ONE PAGE ----
+  function renderDayPage(ui) {
     const st = S();
-    const state = st.getState();
     const dk = ui.dailyDate || st.dateKey();
-    const s = state.settings;
-    const cur = s.currency || '₹';
-    const dayEvents = st.getEventsByDate(dk);
+    const evs = st.getEventsByDate(dk);
+    const isToday = dk === st.dateKey();
 
-    // Health state
-    const hairDone = st.hasHabitOnDate(dk, 'Hair meds');
-    const amlaDone = st.hasHabitOnDate(dk, 'Amla');
-    const water = st.getDailyNumericTotal(dk, 'health', 'water');
-    const cals = st.getDailyNumericTotal(dk, 'health', 'calories');
-    const prot = st.getDailyNumericTotal(dk, 'health', 'protein');
-    const todayWt = state.weights.find((w) => w.date === dk);
-    const latestWt = todayWt ? todayWt.kg : (state.weights.length ? state.weights[state.weights.length - 1].kg : s.weightBaseline);
-
-    // Habits (Cigs)
-    const cigs = st.getDailyCigs(dk);
-    const cap = Number(s.cigCap) || 0;
-    const isSF = st.hasSmokeFreeBadge(dk);
-    const overCap = cigs > cap;
-
-    // Brain Food
-    const brainToday = state.brainNotes.filter((b) => b.date === dk).length;
-
-    // Social
-    const socToday = state.socialEntries.filter((e) => e.date === dk);
-    const outreachToday = socToday.filter((e) => e.kind === 'outreach').reduce((sum, e) => sum + (Number(e.count) || 1), 0);
-    const dateToday = socToday.filter((e) => e.kind === 'date').length;
-    const checkinToday = socToday.some((e) => e.kind === 'checkin');
-
-    // Career
-    const appsToday = dayEvents
-      .filter((e) => e.bucket === 'job' && (e.type === 'job_app' || e.type === 'job_pipeline'))
-      .reduce((sum, e) => sum + (Number(e.value) || 1), 0);
-    const activeJobs = state.jobs.filter((j) => j.stage !== 'Rejected').length;
-
-    // Side Project
-    const tsoDoneToday = st.hasHabitOnDate(dk, 'TSO sprint');
-    const tsoOpen = state.hustleItems.filter((h) => !h.done).length;
-
-    // Finances
-    const spentToday = state.finances
-      .filter((f) => f.date === dk && f.kind === 'expense')
-      .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
-    const incToday = state.finances
-      .filter((f) => f.date === dk && f.kind === 'income')
-      .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
-
-    // Distinct dots preview
     const seen = new Set();
     const miniDots = [];
-    for (const ev of dayEvents) {
+    for (const ev of evs) {
       const key = ev.type === 'smoke_free' ? 'sf' : ev.bucket;
       if (!seen.has(key)) {
         seen.add(key);
@@ -88,140 +43,21 @@
       return `<span class="dot" style="background:${col}"></span>`;
     }).join('');
 
-    const bHead = (id, rightText) => {
-      const b = st.BUCKET_MAP[id];
-      return `
-        <div class="daily-card-head">
-          <div class="daily-card-id">
-            <div class="daily-card-icon" style="background:${b.color}20;color:${b.color}">${ic(b.icon)}</div>
-            <div class="daily-card-titles">
-              <span class="daily-card-name">${esc(b.name)}</span>
-              <span class="daily-card-sub">${esc(b.subtitle)}</span>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-            ${rightText ? `<span class="tnum" style="font-size:12px;font-weight:700;color:${b.color};white-space:nowrap">${rightText}</span>` : ''}
-            <button class="daily-open-btn" type="button" data-open-bucket="${id}">Full ${ic('right')}</button>
-          </div>
-        </div>
-      `;
-    };
-
-    const isToday = dk === st.dateKey();
-
     return `
-      <div class="daily-date-bar">
-        <button class="icon-btn" type="button" data-daily-move="-1" aria-label="Previous day" style="width:34px;height:34px">${ic('left')}</button>
-        <div class="daily-date-center">
-          <span class="daily-date-title">${esc(st.formatDatePretty(dk))}</span>
-          <div class="daily-mini-dots">
+      <div class="day-page-bar">
+        <button class="icon-btn" type="button" data-daily-move="-1" aria-label="Previous day" style="width:36px;height:36px">${ic('left')}</button>
+        <div class="day-page-center">
+          <span class="day-page-title">${esc(st.formatDatePretty(dk))}</span>
+          <div class="day-page-dots">
             ${dotRow}
-            <span class="tnum">${dayEvents.length} dot${dayEvents.length === 1 ? '' : 's'} logged</span>
+            <span class="tnum">${evs.length} dot${evs.length === 1 ? '' : 's'}</span>
           </div>
         </div>
-        <button class="icon-btn" type="button" data-daily-move="1" aria-label="Next day" style="width:34px;height:34px">${ic('right')}</button>
+        <button class="icon-btn" type="button" data-daily-move="1" aria-label="Next day" style="width:36px;height:36px">${ic('right')}</button>
       </div>
-      ${!isToday ? `<button class="btn btn-xs btn-block" type="button" data-daily-today>Jump back to Today</button>` : ''}
-
-      <!-- 1. Health -->
-      <section class="daily-card">
-        ${bHead('health', `${latestWt} kg`)}
-        <div class="daily-metric-row">
-          <button class="daily-pill-btn ${hairDone ? 'done' : ''}" style="--accent:var(--c-health)" type="button" data-health-habit="Hair meds" data-target-date="${dk}">
-            ${hairDone ? ic('checkSimple') : `<span class="dot" style="background:var(--c-health)"></span>`} Hair meds
-          </button>
-          <button class="daily-pill-btn ${amlaDone ? 'done' : ''}" style="--accent:var(--c-health)" type="button" data-health-habit="Amla" data-target-date="${dk}">
-            ${amlaDone ? ic('checkSimple') : `<span class="dot" style="background:var(--c-health)"></span>`} Amla
-          </button>
-          <button class="daily-pill-btn ${water > 0 ? 'done' : ''}" style="--accent:#38BDF8" type="button" data-water-add="1" data-target-date="${dk}">
-            <span class="dot" style="background:#38BDF8"></span> Water ${water}/${s.waterTarget}
-          </button>
-        </div>
-        <div class="daily-metric-row">
-          <button class="daily-pill-btn" type="button" data-cal-add="250" data-target-date="${dk}">+250 kcal</button>
-          <button class="daily-pill-btn" type="button" data-cal-add="500" data-target-date="${dk}">+500 kcal</button>
-          <button class="daily-pill-btn" type="button" data-prot-add="25" data-target-date="${dk}">+25g prot</button>
-          <span class="dim tnum" style="font-size:11px;margin-left:auto">${cals}/${s.calorieTarget} · ${prot}g</span>
-        </div>
-        <form class="input-row daily-quick-weight" data-target-date="${dk}">
-          <input class="input daily-compact-input" name="kg" type="number" step="0.1" inputmode="decimal" placeholder="${todayWt ? `Logged ${todayWt.kg} kg` : `Weight kg (base ${s.weightBaseline})`}" required />
-          <button class="btn btn-sm" type="submit" style="white-space:nowrap;flex-shrink:0">Log</button>
-        </form>
-      </section>
-
-      <!-- 2. Habits (Cigarettes) -->
-      <section class="daily-card">
-        ${bHead('cigs', `${cigs} / ${cap}`)}
-        <div class="daily-inline-counter">
-          <div style="display:flex;align-items:center;gap:6px">
-            <button class="btn btn-sm" type="button" data-cig-delta="-1" data-target-date="${dk}" aria-label="Decrease" style="width:40px">${ic('minus')}</button>
-            <span class="tnum" style="font-size:22px;font-weight:800;min-width:28px;text-align:center;color:${overCap ? 'var(--c-cigs)' : (isSF ? 'var(--c-health)' : 'var(--text)')}">${cigs}</span>
-            <button class="btn btn-sm" type="button" data-cig-delta="1" data-target-date="${dk}" aria-label="Increase" style="width:40px">${ic('plus')}</button>
-          </div>
-          <button class="daily-pill-btn ${isSF ? 'done' : ''}" style="--accent:var(--c-health)" type="button" data-cig-smokefree data-target-date="${dk}">
-            ${isSF ? ic('checkSimple') : `<span class="dot-ring" style="width:8px;height:8px"></span>`} Smoke-free
-          </button>
-        </div>
-      </section>
-
-      <!-- 3. Brain Food -->
-      <section class="daily-card">
-        ${bHead('brain', brainToday ? `${brainToday} today` : '')}
-        <form class="input-row daily-quick-brain" data-target-date="${dk}">
-          <input class="input daily-compact-input" name="title" placeholder="Book, video, article or idea…" required />
-          <button class="btn btn-sm btn-primary" type="submit">Log</button>
-        </form>
-      </section>
-
-      <!-- 4. Social -->
-      <section class="daily-card">
-        ${bHead('sex', outreachToday ? `${outreachToday} out` : '')}
-        <div class="daily-metric-row">
-          <button class="daily-pill-btn ${outreachToday > 0 ? 'done' : ''}" style="--accent:var(--c-sex)" type="button" data-social-quick="outreach" data-target-date="${dk}">
-            +1 Outreach ${outreachToday ? `(${outreachToday})` : ''}
-          </button>
-          <button class="daily-pill-btn ${dateToday > 0 ? 'done' : ''}" style="--accent:var(--c-sex)" type="button" data-social-quick="date" data-target-date="${dk}">
-            +1 Date ${dateToday ? `(${dateToday})` : ''}
-          </button>
-          <button class="daily-pill-btn ${checkinToday ? 'done' : ''}" style="--accent:var(--c-sex)" type="button" data-social-quick="checkin" data-target-date="${dk}">
-            ${checkinToday ? ic('checkSimple') : ''} Check-in
-          </button>
-        </div>
-      </section>
-
-      <!-- 5. Career -->
-      <section class="daily-card">
-        ${bHead('job', `${activeJobs} pipeline`)}
-        <div class="daily-metric-row">
-          <button class="daily-pill-btn ${appsToday > 0 ? 'done' : ''}" style="--accent:var(--c-job)" type="button" data-job-quickapp data-target-date="${dk}">
-            +1 Job app today ${appsToday ? `(${appsToday})` : ''}
-          </button>
-          <button class="daily-pill-btn" type="button" data-open-bucket="job">Pipeline ›</button>
-        </div>
-      </section>
-
-      <!-- 6. Side Project -->
-      <section class="daily-card">
-        ${bHead('hustle', `${tsoOpen} open`)}
-        <div class="daily-metric-row">
-          <button class="daily-pill-btn ${tsoDoneToday ? 'done' : ''}" style="--accent:var(--c-hustle)" type="button" data-hustle-sprint data-target-date="${dk}">
-            ${tsoDoneToday ? ic('checkSimple') : `<span class="dot" style="background:var(--c-hustle)"></span>`} Logged sprint
-          </button>
-          <form class="input-row daily-quick-hustle" style="flex:1;min-width:160px">
-            <input class="input daily-compact-input" name="title" placeholder="Add task…" required />
-            <button class="btn btn-sm" type="submit">Add</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- 7. Finances -->
-      <section class="daily-card">
-        ${bHead('finance', spentToday ? st.formatMoney(spentToday, cur) : (incToday ? `+${st.formatMoney(incToday, cur)}` : `${cur}0`))}
-        <form class="input-row daily-quick-fin" data-target-date="${dk}">
-          <input class="input daily-compact-input" name="amount" type="number" step="0.01" inputmode="decimal" placeholder="${esc(cur)} Amt" style="max-width:96px" required />
-          <input class="input daily-compact-input" name="note" placeholder="Food, cab, SIP…" />
-          <button class="btn btn-sm btn-primary" type="submit">Log</button>
-        </form>
+      ${!isToday ? `<button class="btn btn-xs btn-block" type="button" data-daily-today>Jump to Today</button>` : ''}
+      <section class="card day-page-body">
+        ${renderDayDrawer(dk)}
       </section>
     `;
   }
@@ -1486,7 +1322,7 @@
   }
 
   window.Views = {
-    renderTodayView,
+    renderDayPage,
     renderCalendar,
     renderBucketsOverview,
     renderHealthView,
