@@ -136,7 +136,9 @@
                 <div class="journal-exp-row">
                   <span class="journal-exp-name">${esc(f.note || f.category)}</span>
                   <span class="journal-exp-amt">${st.formatMoney(f.amount, cur)}</span>
-                  <button class="del-btn" type="button" data-del-fin="${f.id}" style="width:26px;height:26px" aria-label="Remove">${ic('x')}</button>
+                  ${f.autoSource === 'cig'
+                    ? `<span class="dim" style="font-size:10px;width:26px;text-align:center" title="Auto-synced from Cigarette #">auto</span>`
+                    : `<button class="del-btn" type="button" data-del-fin="${f.id}" style="width:26px;height:26px" aria-label="Remove">${ic('x')}</button>`}
                 </div>
               `).join('')}
             </div>
@@ -159,7 +161,8 @@
           <div class="journal-h2-row">
             <h3 class="journal-h2">Cigarette #</h3>
             <span class="journal-h2-meta">
-              <span class="dim">cap ${cap}</span>
+              ${cigs > 0 ? `<span style="color:var(--c-finance)">${st.formatMoney(cigs * (Number(s.cigPrice ?? 25) || 0), cur)}</span>` : ''}
+              <span class="dim">${cur}${Number(s.cigPrice ?? 25)}/ea · cap ${cap}</span>
               <button class="journal-open-ic" type="button" data-open-bucket="cigs" aria-label="Open Habits">${ic('right')}</button>
             </span>
           </div>
@@ -1459,6 +1462,7 @@
         <div class="section-label">Daily Targets &amp; Baseline</div>
         <div class="input-grid-2">
           <label class="field"><span class="field-label">Cigarette cap / day</span><input class="input" name="cigCap" type="number" inputmode="numeric" value="${s.cigCap}" /></label>
+          <label class="field"><span class="field-label">Price / sutta (${esc(s.currency || '₹')})</span><input class="input" name="cigPrice" type="number" step="0.5" inputmode="decimal" value="${s.cigPrice ?? 25}" /></label>
           <label class="field"><span class="field-label">RO water goal</span><input class="input" name="waterTarget" type="number" inputmode="numeric" value="${s.waterTarget}" /></label>
           <label class="field"><span class="field-label">Calorie target (kcal)</span><input class="input" name="calorieTarget" type="number" inputmode="numeric" value="${s.calorieTarget}" /></label>
           <label class="field"><span class="field-label">Protein target (g)</span><input class="input" name="proteinTarget" type="number" inputmode="numeric" value="${s.proteinTarget}" /></label>
