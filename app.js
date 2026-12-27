@@ -910,10 +910,18 @@
     qlInput.focus();
   }
 
-  // ---- Offline Service Worker ----
+  // ---- Offline Service Worker (auto-update) ----
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    let swRefreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swRefreshing) return;
+      swRefreshing = true;
+      location.reload();
+    });
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => { reg.update().catch(() => {}); })
+        .catch(() => {});
     });
   }
 
