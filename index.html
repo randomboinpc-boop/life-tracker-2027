@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="2027 Tracker" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>2027 Life &amp; Goal Tracker</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
@@ -27,6 +27,7 @@
         </div>
       </div>
       <div class="header-right">
+        <button id="sync-status-btn" class="sync-pill hidden" type="button" title="Google Sheets Sync"></button>
         <button id="backup-alert-btn" class="backup-pill hidden" type="button" title="Backup reminder">
           Backup
         </button>
@@ -102,6 +103,7 @@
 
   <script src="./icons.js"></script>
   <script src="./store.js"></script>
+  <script src="./sync.js"></script>
   <script src="./parser.js"></script>
   <script src="./views.js"></script>
   <script src="./app.js"></script>
