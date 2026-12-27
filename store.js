@@ -163,29 +163,85 @@
     }
   }
 
-  function mergeDefaults(data) {
+  function stripDangerousKeys(val) {
+    if (Array.isArray(val)) return val.map(stripDangerousKeys);
+    if (val && typeof val === 'object') {
+      const out = Object.create(null);
+      for (const k of Object.keys(val)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        out[k] = stripDangerousKeys(val[k]);
+      }
+      return { ...out };
+    }
+    return val;
+  }
+
+  function safeId(v, prefix = 'id') {
+    const s = String(v ?? '').trim();
+    return /^[a-zA-Z0-9_-]{1,80}$/.test(s) ? s : uid(prefix);
+  }
+
+  function safeDate(v, fallback = dateKey()) {
+    const s = String(v ?? '').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback;
+  }
+
+  function safeNum(v, fallback = 0) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function sanitizeRows(arr, prefix) {
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((r) => r && typeof r === 'object' && !Array.isArray(r))
+      .map((r) => {
+        const clean = { ...r, id: safeId(r.id, prefix) };
+        if ('date' in clean) clean.date = safeDate(clean.date);
+        if ('appliedDate' in clean) clean.appliedDate = safeDate(clean.appliedDate);
+        if ('bucket' in clean && !BUCKET_MAP[clean.bucket]) clean.bucket = 'health';
+        if ('amount' in clean) clean.amount = Math.max(0, safeNum(clean.amount, 0));
+        if ('kg' in clean) clean.kg = safeNum(clean.kg, 0);
+        if ('count' in clean) clean.count = Math.max(1, Math.round(safeNum(clean.count, 1)));
+        if ('minutes' in clean) clean.minutes = Math.max(0, Math.round(safeNum(clean.minutes, 0)));
+        return clean;
+      });
+  }
+
+  function mergeDefaults(rawData) {
+    const data = stripDangerousKeys(rawData) || {};
     const def = defaultState();
+    const rawSet = data.settings && typeof data.settings === 'object' ? data.settings : {};
+    const rawRole = rawSet.currentRole && typeof rawSet.currentRole === 'object' ? rawSet.currentRole : {};
     return {
       schemaVersion: 1,
       settings: {
-        ...def.settings,
-        ...(data.settings || {}),
+        cigCap: Math.max(0, Math.round(safeNum(rawSet.cigCap, def.settings.cigCap))),
+        calorieTarget: Math.max(500, Math.round(safeNum(rawSet.calorieTarget, def.settings.calorieTarget))),
+        proteinTarget: Math.max(10, Math.round(safeNum(rawSet.proteinTarget, def.settings.proteinTarget))),
+        waterTarget: Math.max(1, Math.round(safeNum(rawSet.waterTarget, def.settings.waterTarget))),
+        weightBaseline: safeNum(rawSet.weightBaseline, def.settings.weightBaseline),
+        weightTarget: safeNum(rawSet.weightTarget, def.settings.weightTarget),
+        currency: String(rawSet.currency || def.settings.currency).slice(0, 4),
         currentRole: {
-          ...def.settings.currentRole,
-          ...((data.settings && data.settings.currentRole) || {}),
+          title: String(rawRole.title || ''),
+          company: String(rawRole.company || ''),
+          comp: String(rawRole.comp || ''),
+          note: String(rawRole.note || ''),
         },
+        lastBackupAt: typeof rawSet.lastBackupAt === 'string' ? rawSet.lastBackupAt : null,
       },
-      presets: Array.isArray(data.presets) ? data.presets : def.presets,
-      events: Array.isArray(data.events) ? data.events : [],
-      weights: Array.isArray(data.weights) ? data.weights : [],
-      workouts: Array.isArray(data.workouts) ? data.workouts : [],
-      brainNotes: Array.isArray(data.brainNotes) ? data.brainNotes : [],
-      socialEntries: Array.isArray(data.socialEntries) ? data.socialEntries : [],
-      jobs: Array.isArray(data.jobs) ? data.jobs : [],
-      hustleItems: Array.isArray(data.hustleItems) ? data.hustleItems : [],
-      finances: Array.isArray(data.finances) ? data.finances : [],
-      tasks: Array.isArray(data.tasks) ? data.tasks : def.tasks,
-      milestones: Array.isArray(data.milestones) ? data.milestones : def.milestones,
+      presets: Array.isArray(data.presets) ? sanitizeRows(data.presets, 'p') : def.presets,
+      events: sanitizeRows(data.events, 'ev'),
+      weights: sanitizeRows(data.weights, 'wt').sort((a, b) => a.date.localeCompare(b.date)),
+      workouts: sanitizeRows(data.workouts, 'wo'),
+      brainNotes: sanitizeRows(data.brainNotes, 'br'),
+      socialEntries: sanitizeRows(data.socialEntries, 'soc'),
+      jobs: sanitizeRows(data.jobs, 'job'),
+      hustleItems: sanitizeRows(data.hustleItems, 'tso'),
+      finances: sanitizeRows(data.finances, 'fin'),
+      tasks: Array.isArray(data.tasks) ? sanitizeRows(data.tasks, 'tsk') : def.tasks,
+      milestones: Array.isArray(data.milestones) ? sanitizeRows(data.milestones, 'ms') : def.milestones,
     };
   }
 
@@ -900,7 +956,9 @@
   }
 
   function csvEscape(v) {
-    const s = String(v ?? '');
+    let s = String(v ?? '');
+    // Mitigate CSV formula injection in Excel / Google Sheets
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   }
