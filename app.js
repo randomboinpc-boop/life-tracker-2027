@@ -6,8 +6,9 @@
 
   const today = S.dateKey();
   const ui = {
-    tab: 'calendar', // 'calendar' | 'buckets' | 'tasks' | 'timeline'
+    tab: 'today', // 'today' | 'calendar' | 'buckets' | 'tasks' | 'timeline'
     activeBucket: null, // null or bucket id
+    dailyDate: today,
     calYear: Number(today.slice(0, 4)),
     calMonth: Number(today.slice(5, 7)) - 1,
     selectedDate: today,
@@ -93,9 +94,12 @@
 
   function updateHeader() {
     backBtn.classList.toggle('hidden', !(ui.tab === 'buckets' && ui.activeBucket));
-    if (ui.tab === 'calendar') {
-      titleEl.textContent = '2027 Tracker';
-      subtitleEl.textContent = 'Local · Offline · Dot Calendar';
+    if (ui.tab === 'today') {
+      titleEl.textContent = 'Daily Log';
+      subtitleEl.textContent = 'All 7 categories · 1-tap';
+    } else if (ui.tab === 'calendar') {
+      titleEl.textContent = 'Dot Calendar';
+      subtitleEl.textContent = 'Monthly streaks & dots';
     } else if (ui.tab === 'buckets' && ui.activeBucket) {
       const b = S.BUCKET_MAP[ui.activeBucket];
       titleEl.textContent = b ? b.name : 'Bucket';
@@ -119,7 +123,8 @@
     updateSyncPill();
 
     document.querySelectorAll('.nav-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === ui.tab);
+      const active = btn.dataset.tab === ui.tab || (ui.tab === 'buckets' && btn.dataset.tab === 'today');
+      btn.classList.toggle('active', active);
     });
 
     qlDateBtn.textContent = S.formatShortDate(ui.qlDate);
@@ -127,7 +132,9 @@
 
   function renderMain() {
     updateHeader();
-    if (ui.tab === 'calendar') {
+    if (ui.tab === 'today') {
+      mainEl.innerHTML = V.renderTodayView(ui);
+    } else if (ui.tab === 'calendar') {
       mainEl.innerHTML = V.renderCalendar(ui);
     } else if (ui.tab === 'buckets') {
       if (!ui.activeBucket) mainEl.innerHTML = V.renderBucketsOverview();
@@ -333,6 +340,7 @@
 
   backBtn.addEventListener('click', () => {
     ui.activeBucket = null;
+    ui.tab = 'today';
     window.scrollTo({ top: 0 });
     renderMain();
   });
@@ -349,6 +357,7 @@
   document.addEventListener('click', (e) => {
     const el = e.target.closest(
       '[data-open-day],[data-filter-bucket],[data-cal-move],[data-cal-jump],[data-del-event],' +
+      '[data-daily-move],[data-daily-today],[data-social-quick],[data-hustle-sprint],' +
       '[data-open-bucket],[data-health-habit],[data-water-add],[data-cal-add],[data-prot-add],' +
       '[data-del-weight],[data-del-workout],[data-cig-delta],[data-cig-smokefree],' +
       '[data-brain-filter],[data-del-brain],[data-del-social],' +
@@ -362,6 +371,32 @@
       '[data-del-preset],[data-reset-all]'
     );
     if (!el) return;
+
+    // Daily Log date navigation & quick buttons
+    if (el.dataset.dailyMove) {
+      ui.dailyDate = S.addDays(ui.dailyDate, Number(el.dataset.dailyMove));
+      ui.qlDate = ui.dailyDate;
+      renderMain();
+      return;
+    }
+    if ('dailyToday' in el.dataset) {
+      ui.dailyDate = S.dateKey();
+      ui.qlDate = ui.dailyDate;
+      renderMain();
+      return;
+    }
+    if (el.dataset.socialQuick) {
+      const dk = el.dataset.targetDate || ui.dailyDate || S.dateKey();
+      S.addSocialEntry({ date: dk, kind: el.dataset.socialQuick, count: 1 });
+      showToast(`Logged ${el.dataset.socialQuick}`);
+      return;
+    }
+    if ('hustleSprint' in el.dataset) {
+      const dk = el.dataset.targetDate || ui.dailyDate || S.dateKey();
+      const preset = S.getState().presets.find((p) => p.label === 'TSO sprint') || { bucket: 'hustle', label: 'TSO sprint', type: 'hustle', value: 1 };
+      S.togglePreset(dk, preset);
+      return;
+    }
 
     // Calendar
     if (el.dataset.openDay) {
@@ -422,20 +457,20 @@
 
     // Health
     if (el.dataset.healthHabit) {
-      S.toggleHealthHabit(S.dateKey(), el.dataset.healthHabit);
+      S.toggleHealthHabit(el.dataset.targetDate || S.dateKey(), el.dataset.healthHabit);
       return;
     }
     if (el.dataset.waterAdd) {
-      S.addWater(S.dateKey(), Number(el.dataset.waterAdd));
+      S.addWater(el.dataset.targetDate || S.dateKey(), Number(el.dataset.waterAdd));
       return;
     }
     if (el.dataset.calAdd) {
-      S.addCalories(S.dateKey(), Number(el.dataset.calAdd));
+      S.addCalories(el.dataset.targetDate || S.dateKey(), Number(el.dataset.calAdd));
       showToast(`+${el.dataset.calAdd} kcal`);
       return;
     }
     if (el.dataset.protAdd) {
-      S.addProtein(S.dateKey(), Number(el.dataset.protAdd));
+      S.addProtein(el.dataset.targetDate || S.dateKey(), Number(el.dataset.protAdd));
       showToast(`+${el.dataset.protAdd}g protein`);
       return;
     }
@@ -450,11 +485,11 @@
 
     // Cigs
     if (el.dataset.cigDelta) {
-      S.addCigs(S.dateKey(), Number(el.dataset.cigDelta));
+      S.addCigs(el.dataset.targetDate || S.dateKey(), Number(el.dataset.cigDelta));
       return;
     }
     if ('cigSmokefree' in el.dataset) {
-      S.setSmokeFree(S.dateKey());
+      S.setSmokeFree(el.dataset.targetDate || S.dateKey());
       return;
     }
 
@@ -477,7 +512,7 @@
 
     // Job
     if ('jobQuickapp' in el.dataset) {
-      S.addJobAppCount(S.dateKey(), 1);
+      S.addJobAppCount(el.dataset.targetDate || S.dateKey(), 1);
       showToast('+1 Job app logged');
       return;
     }
@@ -672,7 +707,19 @@
     e.preventDefault();
     const fd = new FormData(f);
 
-    if (f.id === 'day-custom-form') {
+    if (f.classList.contains('daily-quick-weight')) {
+      const kg = Number(fd.get('kg'));
+      if (kg > 0) { S.logWeight(f.dataset.targetDate || ui.dailyDate, kg); showToast(`Weight logged: ${kg} kg`); }
+    } else if (f.classList.contains('daily-quick-brain')) {
+      S.addBrainNote({ date: f.dataset.targetDate || ui.dailyDate, title: fd.get('title'), kind: 'Note', status: 'Reading' });
+      showToast('Added to Brain Food');
+    } else if (f.classList.contains('daily-quick-hustle')) {
+      S.addHustleItem({ title: fd.get('title'), kind: 'weekly' });
+      showToast('Added to Side Project');
+    } else if (f.classList.contains('daily-quick-fin')) {
+      S.addFinance({ date: f.dataset.targetDate || ui.dailyDate, kind: 'expense', amount: fd.get('amount'), category: 'Other', note: fd.get('note') });
+      showToast('Expense logged');
+    } else if (f.id === 'day-custom-form') {
       const dk = f.dataset.day;
       const label = fd.get('label');
       const bucket = fd.get('bucket');
