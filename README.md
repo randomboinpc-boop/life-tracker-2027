@@ -12,6 +12,10 @@ A personal, zero-dependency, offline-first mobile PWA. **No build step, no paid 
 
 Once installed, it works **100% offline** with your laptop completely turned off.
 
+## One-Click Share From Any App
+- **Android (automatic):** After installing from Chrome, **2027 Tracker** appears directly inside Android's native **Share** sheet. Share an article, YouTube video, note, or expense text (`₹450 food`) from any app → preview chip pops up → tap **Log**.
+- **iPhone (2-step Shortcut):** Open the **Shortcuts** app → **+** → enable **Show in Share Sheet** → accept **Text & URLs** → add action **URL** `https://randomboinpc-boop.github.io/life-tracker-2027/?text=[Shortcut Input]` (URL-encoded) → add action **Open URLs**.
+
 ## Test Locally on Laptop
 Double-click `start-laptop.bat` (uses Python's built-in static server on `http://localhost:8080`).
 
