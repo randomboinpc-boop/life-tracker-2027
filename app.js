@@ -884,6 +884,7 @@
     } else if (f.id === 'settings-targets-form') {
       S.updateSettings({
         cigCap: Number(fd.get('cigCap')) || 0,
+        cigPrice: Math.max(0, Number(fd.get('cigPrice')) || 0),
         waterTarget: Math.max(1, Number(fd.get('waterTarget')) || 8),
         calorieTarget: Math.max(500, Number(fd.get('calorieTarget')) || 1800),
         proteinTarget: Math.max(10, Number(fd.get('proteinTarget')) || 120),
