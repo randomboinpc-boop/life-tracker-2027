@@ -136,9 +136,7 @@
                 <div class="journal-exp-row">
                   <span class="journal-exp-name">${esc(f.note || f.category)}</span>
                   <span class="journal-exp-amt">${st.formatMoney(f.amount, cur)}</span>
-                  ${f.autoSource === 'cig'
-                    ? `<span class="dim" style="font-size:10px;width:26px;text-align:center" title="Auto-synced from Cigarette #">auto</span>`
-                    : `<button class="del-btn" type="button" data-del-fin="${f.id}" style="width:26px;height:26px" aria-label="Remove">${ic('x')}</button>`}
+                  <button class="del-btn" type="button" data-del-fin="${f.id}" style="width:26px;height:26px" aria-label="Remove">${ic('x')}</button>
                 </div>
               `).join('')}
             </div>
