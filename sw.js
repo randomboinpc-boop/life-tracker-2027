@@ -1,10 +1,11 @@
-const CACHE_NAME = 'life-tracker-2027-v3';
+const CACHE_NAME = 'life-tracker-2027-v4';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './icons.js',
   './store.js',
+  './sync.js',
   './parser.js',
   './views.js',
   './app.js',
